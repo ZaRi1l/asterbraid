@@ -9,6 +9,8 @@ Phase 0~3 조사 및 후보 분석 초안 작성 완료. Phase 4 사용자 논�
 
 독립 웹 UI 통합형 범위 승인: [ADR-0002](adr/0002-standalone-web-scope.md).
 
+공통 상태 및 실행 모드 인계 승인: [ADR-0003](adr/0003-shared-state-and-mode-handoff.md).
+
 ## 진행 순서
 - Phase 0: [AsterBraid 조사](phase-0-asterbraid.md)
 - Phase 1: [Paseo 조사](phase-1-paseo.md)

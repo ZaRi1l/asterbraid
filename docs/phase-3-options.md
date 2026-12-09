@@ -24,6 +24,9 @@ E: 기존 엔진 + 선택적 Paseo plugin bridge(B)로 시작하고 CLI/MCP 최�
 | 성능/토큰 | 미측정, 중복 위험 | 로컬 CLI overhead | 미측정 | 로컬/RPC overhead | 이벤트 기반, 미측정 |
 | 확장성 | Paseo 중심 | bridge 중심 | 높지만 비쌈 | 독립 환경 | 선택적 bridge |
 | 사용자 편의 | 높 | 높 | 높 | 중 | 높 |
+## Phase 4 범위 변경
+[ADR-0001](adr/0001-integration-direction.md)에서 기존 엔진과 Paseo bridge, 혼합 공급자, 기존 UI 기능 동등성을 승인했다. 독립 웹 UI 및 Paseo 없는 실행 경로도 사용자 요구에 추가되었다. 아래 E의 초기 추천은 조사 당시 기록이며, 독립 실행 어댑터/선택적 로컬 host는 신규 요구에 따라 검토한다. 별도 scheduler나 DB 재작성은 여전히 기본 제외.
+
 ## 추천 가설 E (실질적으로 B 우선 + D 최소 검증)
 Paseo plugin은 실제 UI+server hooks+RPC+process+agent SDK를 제공하므로 fork는 현재 근거 부족. B에서 Python 코드를 plugin 내부에 TS로 복제할 이유 없음. 동일 checkout에서 기존 CLI를 argv로 호출하고 JSON 검증. 서버 plugin이 AsterBraid 관련 workspace에만 tool/role prompt를 붙이고, Manager가 기존 정책에 따라 작업을 배정한다. UI는 snapshot projection, 승인 버튼은 기존 명령 호출. 기존 Claude CLI/Mods 경로 그대로 유지. AsterBraid repo가 정책의 원본, Paseo plugin은 별도 배포 단위(구조/패키징은 미결). 서버를 따로 만들거나 DB를 교체하지 않는다(필요 시 ADR).
 ### 실행 연결 후보 (아직 확정 아님)

@@ -1,0 +1,14 @@
+# AsterBraid × Paseo 설계 기록
+
+목표: 기존 AsterBraid의 정책과 검증 엔진을 유지하면서 복수 코딩 에이전트를 지원한다. 구현은 설계 승인 이후에만 진행한다.
+
+## 진행 순서
+- Phase 0: [AsterBraid 조사](phase-0-asterbraid.md)
+- Phase 1: [Paseo 조사](phase-1-paseo.md)
+- Phase 2: [기능·구조 비교](phase-2-compatibility.md)
+- Phase 3: [통합 후보 분석](phase-3-options.md)
+- Phase 4: [사용자 논의 및 ADR 후보](phase-4-decisions.md)
+- Phase 5~9: 사용자 논의 이후 작성
+
+## 기록 규칙
+확인된 사실 / 문서상 지원 / 가설 / 미결 / 채택된 ADR을 구분한다. 소스 기준 ref와 검증 범위를 명시하며 실행하지 않은 테스트는 통과로 간주하지 않는다. 기존 구현 변경은 아직 승인되지 않았다.

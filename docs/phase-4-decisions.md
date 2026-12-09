@@ -1,22 +1,29 @@
 # Phase 4 — 사용자와 논의할 선택지 및 ADR 후보
-상태: 논의 진행. [Phase 0~3 재검토](phase-0-3-review.md) 반영. Phase 0~3 조사 문서는 작성했지만 구조는 미승인. 모든 ADR 상태 Proposed; 사용자가 승인하기 전 구현하지 않는다.
+상태: 논의 진행. [Phase 0~3 재검토](phase-0-3-review.md) 반영. Phase 0~3 조사 완료. 사용자 승인 방향은 [ADR-0001](adr/0001-integration-direction.md) 참조. 세부 기술 ADR 및 구현 승인은 미결.
 ## 재검토 반영
-기존 Python 엔진 9개 기준 커밋 일치 및 CI 성공 기록 2건 확인. toolPolicy는 provider 자체 허용 동작을 막지 못하며, turn.after는 차단형 Hook이 아니다. 기존 MERGING 중 새 결정은 경고/후속 작업 처리라는 의미를 갖는다. E는 별도 범용 adapter 개발이 아니라 B + 기존 CLI 모드/계약 검증이다. 실제 실행/권한 PoC는 미실행. 아직 채택된 ADR 없음.
+기존 Python 엔진 9개 기준 커밋 일치 및 CI 성공 기록 2건 확인. toolPolicy는 provider 자체 허용 동작을 막지 못하며, turn.after는 차단형 Hook이 아니다. 기존 MERGING 중 새 결정은 경고/후속 작업 처리라는 의미를 갖는다. E는 별도 범용 adapter 개발이 아니라 B + 기존 CLI 모드/계약 검증이다. 실제 실행/권한 PoC는 미실행. 방향 승인 ADR-0001 기록; 세부 기술 미결.
 
-## 우선순위 결정
+## 사용자 승인 및 신규 요구
+- 독립 엔진 + Paseo bridge, 기존 Claude TUI 유지: 승인.
+- 역할별 혼합 공급자 지원: 승인.
+- Paseo 공급자 검증 순서 Claude Code → Codex → Antigravity → OpenCode: 승인.
+- Paseo 9탭 기능 최종 동등성: 승인.
+- Paseo 없는 독립 웹 UI와 Codex/Antigravity 직접 실행 경로: 사용자 추가 요구로 기록. 독립 실행 어댑터와 제어 API는 필요성이 생겼으나 구현 방식/시점/채팅 범위 미결.
+
+## 세부 결정 후보
 | ID | 질문 | 선택지 | 조사 기반 추천 |
 |---|---|---|---|
 | ADR-001 | 엔진 보존 | Python CLI 그대로 / Python 리팩터링 / TS 재작성 | CLI 우선, 필요한 작은 수정만 |
 | ADR-002 | 통합 방식 | A/B/C/D/E (Phase 3) | E(B 중심, D 최소 fallback) |
 | ADR-003 | Manager 실행 | Claude native 유지 / Paseo에서 각 공급자 Manager / 프로그램 자동화 | 기존 native 보존, Paseo Manager도 AI 역할 유지 |
-| ADR-004 | 첫 공급자 범위 | Claude 먼저 / Claude+Codex / 모든 공급자 동시 | Claude 먼저 정책 동등성, 다음 Codex, OpenCode/Antigravity/Gemini 순서 사용자 선택 |
+| ADR-004 | 첫 공급자 범위 | Claude 먼저 / Claude+Codex / 모든 공급자 동시 | Claude → Codex → Antigravity → OpenCode (방향 승인) |
 | ADR-005 | 보안 수준 | 기존 동등성 / 기존 약점 포함 필수 보완 / OS sandbox 필수 | 검증 우회·승인 위조·권한 완화 핵심은 필수 보완, OS 격리는 capability별 |
 | ADR-006 | UI 범위 | 핵심 panel 우선 / 9탭 동등성 첫 릴리스 | core 먼저, 최종 목표 기존 기능 동등성 |
 | ADR-007 | 모델 정책 | role별 provider/model / 단일 provider 프로필 / 혼합 | role별 선택, 프리셋, 기존 alias 호환; live active turn 변경은 범위 밖 우선 |
 | ADR-008 | Worktree 소유 | Paseo 관리 / 기존 engine 전담 / 명시된 외부 worktree | 하나의 owner, existing cwd 또는 Paseo create 선택은 PoC 뒤 |
 | ADR-009 | 배포/호환 | plugin 단독 / 엔진+plugin / fork | 기존 엔진 설치 + 선택적 plugin, 버전 매트릭스 |
 | ADR-010 | 상태/복구 | 기존 state + 최소 correlation / 별도 DB | 기존 state 원본 유지, durable dispatch journal 필요성 검증 |
-## Phase 4에서 먼저 결정할 4가지
+## 이전 논의 항목 (승인 사항은 위 기록 우선)
 1. E 방향 동의 여부(기존 엔진 유지+Paseo 공식 bridge, 기존 Claude 모드 유지).
 2. 초기 릴리스에서 먼저 지원할 공급자. 특히 Antigravity 필요 시 우선순위 조정.
 3. 권한·승인 우회 가능성까지 이번에 개선할지, 기존 기능 이식과 별도 마일스톤으로 분리할지(안전 필수는 생략 불가).
@@ -36,4 +43,4 @@ O-004: worktree lifetime, event loss, remote auth, no-relay, Windows/Linux.
 O-005: 코드 재사용률·토큰·성능·E2E 결과는 미측정.
 O-006: integration 중 decision/evidence 변경 race 및 approval identity.
 ## 이후
-Phase 5 핵심 아키텍처/ADR, Phase 6 명령·데이터·상태·오류·보안 상세 계약, Phase 7 검증 전략, Phase 8 milestone/exit criteria, Phase 9 최종 설계 및 구현 인계. 현재 승인된 기술 ADR 없음. 
+Phase 5 핵심 아키텍처/ADR, Phase 6 명령·데이터·상태·오류·보안 상세 계약, Phase 7 검증 전략, Phase 8 milestone/exit criteria, Phase 9 최종 설계 및 구현 인계. ADR-0001 방향 승인, 세부 기술 ADR 미결. 

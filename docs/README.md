@@ -5,6 +5,8 @@
 ## 현재 상태
 Phase 0~3 조사 및 후보 분석 초안 작성 완료. Phase 4 사용자 논의 진행. [Phase 0~3 재검토](phase-0-3-review.md) 완료(핵심 Python 9개 기준 SHA 일치, 기존 CI 성공 기록 확인). 정적 조사이며 실행 테스트·일부 소스 및 CI 확인은 미완료; 세부 미결은 Phase 4 문서 O-001~006 참조. 제품 코드 변경 없음.
 
+사용자 승인 방향 및 추가 독립 웹 UI 요구: [ADR-0001](adr/0001-integration-direction.md).
+
 ## 진행 순서
 - Phase 0: [AsterBraid 조사](phase-0-asterbraid.md)
 - Phase 1: [Paseo 조사](phase-1-paseo.md)

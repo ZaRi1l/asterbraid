@@ -1,0 +1,36 @@
+# Phase 4 — 사용자와 논의할 선택지 및 ADR 후보
+상태: 논의 대기. Phase 0~3 조사 문서는 작성했지만 구조는 미승인. 모든 ADR 상태 Proposed; 사용자가 승인하기 전 구현하지 않는다.
+## 우선순위 결정
+| ID | 질문 | 선택지 | 조사 기반 추천 |
+|---|---|---|---|
+| ADR-001 | 엔진 보존 | Python CLI 그대로 / Python 리팩터링 / TS 재작성 | CLI 우선, 필요한 작은 수정만 |
+| ADR-002 | 통합 방식 | A/B/C/D/E (Phase 3) | E(B 중심, D 최소 fallback) |
+| ADR-003 | Manager 실행 | Claude native 유지 / Paseo에서 각 공급자 Manager / 프로그램 자동화 | 기존 native 보존, Paseo Manager도 AI 역할 유지 |
+| ADR-004 | 첫 공급자 범위 | Claude 먼저 / Claude+Codex / 모든 공급자 동시 | Claude 먼저 정책 동등성, 다음 Codex, OpenCode/Antigravity/Gemini 순서 사용자 선택 |
+| ADR-005 | 보안 수준 | 기존 동등성 / 기존 약점 포함 필수 보완 / OS sandbox 필수 | 검증 우회·승인 위조·권한 완화 핵심은 필수 보완, OS 격리는 capability별 |
+| ADR-006 | UI 범위 | 핵심 panel 우선 / 9탭 동등성 첫 릴리스 | core 먼저, 최종 목표 기존 기능 동등성 |
+| ADR-007 | 모델 정책 | role별 provider/model / 단일 provider 프로필 / 혼합 | role별 선택, 프리셋, 기존 alias 호환; live active turn 변경은 범위 밖 우선 |
+| ADR-008 | Worktree 소유 | Paseo 관리 / 기존 engine 전담 / 명시된 외부 worktree | 하나의 owner, existing cwd 또는 Paseo create 선택은 PoC 뒤 |
+| ADR-009 | 배포/호환 | plugin 단독 / 엔진+plugin / fork | 기존 엔진 설치 + 선택적 plugin, 버전 매트릭스 |
+| ADR-010 | 상태/복구 | 기존 state + 최소 correlation / 별도 DB | 기존 state 원본 유지, durable dispatch journal 필요성 검증 |
+## Phase 4에서 먼저 결정할 4가지
+1. E 방향 동의 여부(기존 엔진 유지+Paseo 공식 bridge, 기존 Claude 모드 유지).
+2. 초기 릴리스에서 먼저 지원할 공급자. 특히 Antigravity 필요 시 우선순위 조정.
+3. 권한·승인 우회 가능성까지 이번에 개선할지, 기존 기능 이식과 별도 마일스톤으로 분리할지(안전 필수는 생략 불가).
+4. 9개 UI 탭 전체를 첫 버전에서 요구할지, 핵심 관제/승인/작업부터 단계화할지.
+나머지는 이 선택을 기반으로 ADR 초안 작성 후 승인받는다.
+## 사실/가설/미결 로그
+F-001~009: Phase 0 Python state/CLI, Manager 실행, commit-bound evidence, dashboard 분리, 일부 prompt trust, regression 자산.
+F-010: Paseo SDK create(parent,cwd,worktree,idempotencyKey,metadata) 및 agent handle 확인.
+F-011: plugin lifecycle registry에서 turn.after waits=false, open.before waits=true.
+F-012: plugin server process/RPC API, worktree example 확인.
+F-013: Paseo main package 0.20.3, Apache-2.0 (third-party 제외).
+H-001: 기존 engine 그대로 연결 가능. H-002: CLI JSON으로 대부분 연결. H-003: role prompt 재사용 가능. H-004: UI panel로 Mods 대체 가능. H-005: capability별 지원 가능. H-006: durable metadata/journal로 복구 가능. 모두 PoC 필요.
+O-001: 원본 전체 tree/CI/E2E, AsterBraid 라이선스, baseline commit 고정.
+O-002: pinned Paseo release와 설치 버전, 실제 provider adapter (OpenCode/Antigravity/Gemini) 및 SDK stop/model/interrupt 상세.
+O-003: Hook 적용/권한·sandbox/실제 provider tool capability.
+O-004: worktree lifetime, event loss, remote auth, no-relay, Windows/Linux.
+O-005: 코드 재사용률·토큰·성능·E2E 결과는 미측정.
+O-006: integration 중 decision/evidence 변경 race 및 approval identity.
+## 이후
+Phase 5 핵심 아키텍처/ADR, Phase 6 명령·데이터·상태·오류·보안 상세 계약, Phase 7 검증 전략, Phase 8 milestone/exit criteria, Phase 9 최종 설계 및 구현 인계. 현재 승인된 기술 ADR 없음. 

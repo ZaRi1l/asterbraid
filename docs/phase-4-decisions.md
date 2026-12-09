@@ -14,6 +14,8 @@
 
 - 세 실행 모드의 정책·작업 상태·이력 공유 및 전환 후 이어서 진행: 사용자 승인. provider-native 세션 복원은 별개이며 인계 세부 계약은 미결. [ADR-0003](adr/0003-shared-state-and-mode-handoff.md).
 
+- 확장 자율 실행(B안): 사용자 승인. AI Manager 유지, 별도 AI Supervisor 없이 결정론적 Runtime으로 장애 감지/재개/이벤트 기반 wake, 사용자 정책 내 공급자 fallback 지원. [ADR-0004](adr/0004-autonomy-and-recovery.md). 세부 retry/비용/보안/실행 capability 미결.
+
 ## 세부 결정 후보
 | ID | 질문 | 선택지 | 조사 기반 추천 |
 |---|---|---|---|

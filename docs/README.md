@@ -2,6 +2,9 @@
 
 목표: 기존 AsterBraid의 정책과 검증 엔진을 유지하면서 복수 코딩 에이전트를 지원한다. 구현은 설계 승인 이후에만 진행한다.
 
+## 현재 상태
+Phase 0~3 조사 및 후보 분석 초안 작성 완료. Phase 4 사용자 논의 대기. 정적 조사이며 실행 테스트·일부 소스 및 CI 확인은 미완료; 세부 미결은 Phase 4 문서 O-001~006 참조. 제품 코드 변경 없음.
+
 ## 진행 순서
 - Phase 0: [AsterBraid 조사](phase-0-asterbraid.md)
 - Phase 1: [Paseo 조사](phase-1-paseo.md)

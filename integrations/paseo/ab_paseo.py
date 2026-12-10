@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """AsterBraid Paseo user helper: attach / release / status.
 
-Contract: docs/asterbraid/design/2026-12-10-1714-M2-DESIGN.md §5.4.1, §5.4.2, §5.4.4 (M2-ATTACH).
+Contract: docs/asterbraid/design/2026-12-10-1714-M2-DESIGN.md §5.4.1, §5.4.2, §5.4.4 (M2-ATTACH) and
+docs/asterbraid/design/2026-12-10-2313-M2-DESIGN-REV2.md §R2-D (revision 2.1).
 
   ab_paseo.py attach  --project PATH [--paseo EXE] [--confirm-stopped]
   ab_paseo.py release --project PATH [--confirm-stopped]
@@ -11,11 +12,20 @@ attach  (terminal only) takes Core ownership for paseo (`owner acquire paseo`, o
         paseo already owns the project; the user types the Core confirmation code), hands the manager
         token to the bridge through a one-shot attach file, creates the Manager agent with `paseo run`
         and waits for the bridge's ack.
+        Check order (fixed, REV2 §R2-D.2 #4): (1) terminal (2) project: git toplevel, main checkout,
+        Core present (3) role setting manager (4) paseo executable (5) `owner status` (6) `owner
+        acquire`/`owner token` (7) attach file (8) `paseo run` (9) ack. A refusal in (1)-(5) leaves the
+        owner unchanged. After (7) every exit path deletes the attach file.
 release (terminal only) gives ownership back with `owner release` after checking the bridge ledger.
 status  prints `owner status` and a ledger summary (no secrets).
 
 The manager token is written to the attach file only. It never goes to stdout, stderr, logs or the
 environment of a child process; every message passes through `redact()` as a last safety net.
+Limit (D-43): PASEO_* (and ASTERBRAID_*, CLAUDE_*, secret-named variables) are removed from the Core
+and `paseo` child environments, so the helper only reaches the Paseo daemon of the default home. A
+daemon started with PASEO_HOME is not supported. If `paseo run` times out, the helper ends its process
+tree (taskkill /T on Windows, killpg on POSIX); if `paseo run` started the daemon as its own child, the
+daemon may end with it [unverified, M2-LIVE L-P1].
 Exit codes: 0 ok, 2 refused or failed. Standard library only, Python 3.8 compatible.
 """
 
@@ -28,6 +38,7 @@ import os
 import re
 import secrets
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -137,7 +148,7 @@ def norm_path(p):
     if os.name == "nt":
         s = s.lower()
     s = s.replace("\\", "/")
-    while len(s) > 1 and s.endswith("/") and not re.match(r"^[a-z]:/$", s, re.I):
+    while len(s) > 1 and s.endswith("/") and not re.fullmatch(r"[a-z]:/", s, re.I):
         s = s[:-1]
     return s
 
@@ -212,9 +223,9 @@ def load_role_config(root):
             return {"ok": False, "message": "{}: 모르는 역할".format(where)}
         if not isinstance(entry, dict) or set(entry) != {"provider", "model"}:
             return {"ok": False, "message": "{}: 키는 provider, model이다".format(where)}
-        if not isinstance(entry["provider"], str) or not PROVIDER_RE.match(entry["provider"]):
+        if not isinstance(entry["provider"], str) or not PROVIDER_RE.fullmatch(entry["provider"]):
             return {"ok": False, "message": "{}.provider: 형식이 맞지 않다".format(where)}
-        if not isinstance(entry["model"], str) or not MODEL_RE.match(entry["model"]):
+        if not isinstance(entry["model"], str) or not MODEL_RE.fullmatch(entry["model"]):
             return {"ok": False, "message": "{}.model: 형식이 맞지 않다".format(where)}
     imp, ver = roles.get("implementer"), roles.get("verifier")
     if imp and ver and imp["model"] == ver["model"]:
@@ -285,7 +296,7 @@ def _owner_secret_call(ctx, args):
     obj = _parse_object(stdout)
     token = obj.get("manager_token")
     _register_secret(token)
-    if not isinstance(token, str) or not TOKEN_RE.match(token):
+    if not isinstance(token, str) or not TOKEN_RE.fullmatch(token):
         raise Refused(MSG_FORMAT)
     return obj, token
 
@@ -387,27 +398,55 @@ def _agent_id_from(stdout):
         except ValueError:
             continue
         aid = obj.get("agentId") if isinstance(obj, dict) else None
-        if isinstance(aid, str) and AGENT_ID_RE.match(aid):
+        if isinstance(aid, str) and AGENT_ID_RE.fullmatch(aid):
             return aid
     return None
 
 
-def run_paseo(argv, root):
+def _kill_tree(proc):
+    """End the process tree of our own child `proc` (REV2 §R2-D.1). True if it is still running after 10 s."""
+    if os.name == "nt":
+        try:
+            subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], stdin=subprocess.DEVNULL,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+    else:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)  # started with start_new_session: pgid == pid
+        except OSError:
+            pass
     try:
-        r = subprocess.run(argv, cwd=str(root), env=child_env(), stdin=subprocess.DEVNULL,
-                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=PASEO_RUN_TIMEOUT_S)
+        proc.wait(timeout=10)
+        return False
     except subprocess.TimeoutExpired:
-        raise Refused("paseo run 시간 초과({}초)".format(PASEO_RUN_TIMEOUT_S))
+        return True
+
+
+def run_paseo(argv, root):
+    """Run `paseo run`; returns the agentId read from its --json output, or None."""
+    kw = dict(cwd=str(root), env=child_env(), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+              stderr=subprocess.PIPE)
+    if os.name != "nt":
+        kw["start_new_session"] = True
+    try:
+        proc = subprocess.Popen(argv, **kw)
     except OSError:
         raise Refused("paseo를 실행하지 못했다")
-    stdout = (r.stdout or b"").decode("utf-8", "replace")
-    if r.returncode != 0:
-        tail = (r.stderr or b"").decode("utf-8", "replace").splitlines()[-5:]
-        say("paseo run 실패(exit {})".format(r.returncode))
+    try:
+        stdout, stderr = proc.communicate(timeout=PASEO_RUN_TIMEOUT_S)
+    except subprocess.TimeoutExpired:
+        if _kill_tree(proc):
+            say("paseo 프로세스가 남았을 수 있다(pid {})".format(proc.pid))
+        raise Refused("paseo run 시간 초과({}초). Manager가 만들어졌을 수 있다. ab_paseo.py status로 확인한다"
+                      .format(PASEO_RUN_TIMEOUT_S))
+    if proc.returncode != 0:
+        tail = (stderr or b"").decode("utf-8", "replace").splitlines()[-5:]
+        say("paseo run 실패(exit {})".format(proc.returncode))
         for line in tail:
             say("  " + line[:300])
         raise Refused("Manager 에이전트를 만들지 못했다")
-    return _agent_id_from(stdout)
+    return _agent_id_from((stdout or b"").decode("utf-8", "replace"))
 
 
 # ---------------------------------------------------------------- commands
@@ -450,9 +489,11 @@ def cmd_attach(a):
         msg = ack.get("message") if isinstance(ack.get("message"), str) else ""
         raise Refused("bridge가 attach를 거부했다: {}".format(msg[:500] or "사유 없음"))
     agent = ack.get("managerAgentId")
-    if not isinstance(agent, str) or not AGENT_ID_RE.match(agent):
+    if not isinstance(agent, str) or not AGENT_ID_RE.fullmatch(agent):
         raise Refused("bridge ack 형식이 맞지 않다")
-    if run_id is not None and run_id != agent:
+    if run_id is None:  # D-44: --json fixes the output; not reading it means the format changed
+        raise Refused("Manager 에이전트 ID를 확인하지 못했다. ab_paseo.py status로 확인한다")
+    if run_id != agent:
         raise Refused("bridge가 묶은 Manager가 이 attach가 만든 에이전트와 다르다. ab_paseo.py status로 확인한다")
     out("attach 완료: Manager {}, 소유 {}".format(agent, fence))
     return 0

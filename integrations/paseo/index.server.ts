@@ -5,7 +5,7 @@ import { z } from "zod";
 import { defineAgentTool, type PluginServerContext } from "@getpaseo/plugin/server";
 import { createBridge, wrapSdk } from "./server/bridge.ts";
 import { LIVE_GATE } from "./server/live-gate.ts";
-import type { FieldSpec, Role } from "./shared/contracts.ts";
+import type { FieldSpec, Role, ToolResult, ToolSpec } from "./shared/contracts.ts";
 
 function toZodField(spec: FieldSpec): any {
   let s: any;
@@ -47,10 +47,11 @@ function toZod(fields: Record<string, FieldSpec>): any {
 }
 
 export default function contribute(server: PluginServerContext): () => void {
-  let defined: { roles: readonly Role[]; tool: unknown }[] | null = null;
+  type HostTool = { roles: readonly Role[]; tool: unknown };
+  let defined: HostTool[] | null = null;
   const hostTools = (role: Role): unknown[] => {
     // 처음 부를 때 한 번 만든다(b가 만들어진 뒤에만 불린다).
-    const tools = (defined ??= b.toolSpecs().map((spec) => ({
+    const tools: HostTool[] = (defined ??= b.toolSpecs().map((spec: ToolSpec): HostTool => ({
         roles: spec.roles,
         tool: defineAgentTool({
           name: spec.name,
@@ -64,7 +65,7 @@ export default function contribute(server: PluginServerContext): () => void {
                 { agentId: ctx.agent.id, cwd: ctx.agent.cwd, workspaceId: ctx.agent.workspaceId ?? null },
                 ctx.paseo ? wrapSdk(ctx.paseo) : null,
               )
-              .then((r) => ({ text: JSON.stringify(r) })),
+              .then((r: ToolResult) => ({ text: JSON.stringify(r) })),
         }),
       })));
     return tools.filter((t) => t.roles.includes(role)).map((t) => t.tool);

@@ -9,5 +9,6 @@
 | `types/index.d.ts` | `$.state` 계약과 스냅샷 타입(sched.py `SNAPSHOT_SCHEMA` 1) |
 | `tests/dashboard.test.tsx` | `claude plugin test` (대시보드 전반) |
 | `tests/selectors.test.tsx` | `claude plugin test` (색·결정 모드 선택기) |
+| `tests/effort.test.tsx` | `claude plugin test` (모델 탭 역할별 effort 표시, 편집 불가) |
 
 검사: `claude plugin validate .`, `claude plugin test .`, (한 번 로드된 뒤) `npx -p typescript tsc -p .`. Claude Code 2.1.331 기준.

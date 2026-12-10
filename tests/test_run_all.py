@@ -201,13 +201,133 @@ class StageTests(RunnerCase):
         self.assertTrue(self.marker(out).startswith("DEV-TESTS BLOCKED"), out)
 
 
+PY_BLOCKED = ["{python}", "-c", "import sys; print('SUITE BLOCKED: tool x missing'); sys.exit(2)"]
+PY_EXIT2 = ["{python}", "-c", "import sys; print('Ran 1 test in 0.0s'); sys.exit(2)"]
+PY_BLOCKED_EXIT1 = ["{python}", "-c", "import sys; print('SUITE BLOCKED: x'); print('Ran 1 test in 0.0s'); sys.exit(1)"]
+
+
+class TierTests(RunnerCase):
+    SUITES = [
+        {"name": "quick", "command": PY_OK, "count_pattern": COUNT},
+        {"name": "slow", "tier": "full", "command": PY_OK, "count_pattern": COUNT},
+    ]
+
+    def run_tier(self, suites, argv=(), env=None):
+        """Run main() as the CLI does, with only the given tier variable in the environment."""
+        path = self.write_suites(suites)
+        base = {k: v for k, v in os.environ.items() if k not in (run_all.TIER_ENV, run_all.GUARD_ENV)}
+        proc = subprocess.run([sys.executable, str(HERE / "run_all.py"), "--suites", str(path),
+                               "--root", str(self.root), *argv], env={**base, **(env or {})},
+                              capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
+        return proc.returncode, proc.stdout + proc.stderr
+
+    def test_default_tier_runs_fast_only(self):
+        code, out = self.run_tier(self.SUITES)
+        self.assertEqual(code, 0, out)
+        self.assertTrue(self.marker(out).startswith("DEV-TESTS PASS (tier=fast; quick=PASS; tests=3;"), out)
+        self.assertIn("suite slow: not selected (tier full)", out)
+        self.assertNotIn("suite slow: running", out)
+        # run() keeps its old signature; its default is fast too
+        code, out = self.run_runner(self.SUITES)
+        self.assertEqual(code, 0, out)
+        self.assertTrue(self.marker(out).startswith("DEV-TESTS PASS (tier=fast;"), out)
+
+    def test_full_tier_runs_fast_and_full(self):
+        code, out = self.run_tier(self.SUITES, ["--tier", "full"])
+        self.assertEqual(code, 0, out)
+        self.assertTrue(self.marker(out).startswith("DEV-TESTS PASS (tier=full; quick=PASS, slow=PASS; tests=6;"), out)
+        code, out = self.run_tier(self.SUITES, env={run_all.TIER_ENV: "full"})
+        self.assertTrue(self.marker(out).startswith("DEV-TESTS PASS (tier=full;"), out)
+        out = io.StringIO()
+        self.assertEqual(run_all.run(self.write_suites(self.SUITES), self.root, out, tier="full"), 0)
+        self.assertIn("slow=PASS", self.marker(out.getvalue()))
+
+    def test_tier_argument_overrides_env(self):
+        code, out = self.run_tier(self.SUITES, ["--tier", "fast"], env={run_all.TIER_ENV: "full"})
+        self.assertEqual(code, 0, out)
+        self.assertTrue(self.marker(out).startswith("DEV-TESTS PASS (tier=fast;"), out)
+        self.assertNotIn("suite slow: running", out)
+
+    def test_empty_tier_env_means_unset(self):
+        code, out = self.run_tier(self.SUITES, env={run_all.TIER_ENV: ""})
+        self.assertEqual(code, 0, out)
+        self.assertTrue(self.marker(out).startswith("DEV-TESTS PASS (tier=fast;"), out)
+
+    def test_invalid_tier_is_blocked(self):
+        for argv, env, value in ((["--tier", "slow"], None, "slow"), ((), {run_all.TIER_ENV: "x"}, "x"),
+                                 (["--tier", "FULL"], None, "FULL")):
+            with self.subTest(value=value):
+                code, out = self.run_tier(self.SUITES, argv, env)
+                self.assertEqual(code, 2, out)
+                self.assertIn(f"error: invalid tier '{value}'", out)
+                self.assertTrue(self.marker(out).startswith(f"DEV-TESTS BLOCKED (invalid tier '{value}';"), out)
+                self.assertNotIn("running", out)
+
+    def test_invalid_suite_tier_is_blocked(self):
+        for bad in ("slow", 1, None, ""):
+            with self.subTest(tier=bad):
+                code, out = self.run_runner([{"name": "x", "tier": bad, "command": PY_OK, "count_pattern": COUNT}])
+                self.assertEqual(code, 2, out)
+                self.assertTrue(self.marker(out).startswith("DEV-TESTS BLOCKED (tier=fast; invalid suites file;"), out)
+
+    def test_no_selected_suite_is_blocked(self):
+        code, out = self.run_runner([{"name": "slow", "tier": "full", "command": PY_OK, "count_pattern": COUNT}])
+        self.assertEqual(code, 2, out)
+        self.assertTrue(self.marker(out).startswith("DEV-TESTS BLOCKED (tier=fast; no required suite for stage M0;"),
+                        out)
+
+    def test_tier_prefix_on_every_result(self):
+        for suites, word in (([{"name": "b", "command": PY_FAIL, "count_pattern": COUNT}], "FAIL"),
+                             ([{"name": "b", "command": [MISSING_TOOL]}], "BLOCKED")):
+            with self.subTest(word=word):
+                code, out = self.run_runner(suites)
+                self.assertTrue(self.marker(out).startswith(f"DEV-TESTS {word} (tier=fast; b={word}"), out)
+
+    def test_stage_and_tier_lines_are_distinct(self):
+        code, out = self.run_runner([
+            {"name": "py", "command": PY_OK, "count_pattern": COUNT},
+            {"name": "later", "tier": "full", "command": PY_OK, "required_from": "M2"},
+        ])
+        self.assertEqual(code, 0, out)
+        self.assertIn("suite later: not required until M2", out)
+        self.assertNotIn("suite later: not selected", out)
+
+    def test_suite_blocked_sentinel(self):
+        cases = ((PY_BLOCKED, 2, "BLOCKED"), (PY_EXIT2, 1, "FAIL"), (PY_BLOCKED_EXIT1, 1, "FAIL"))
+        for cmd, code_expected, status in cases:
+            with self.subTest(status=status, cmd=cmd[-1]):
+                code, out = self.run_runner([{"name": "s", "command": cmd, "count_pattern": COUNT}])
+                self.assertEqual(code, code_expected, out)
+                self.assertTrue(self.marker(out).startswith(f"DEV-TESTS {status} (tier=fast; s={status}"), out)
+        code, out = self.run_runner([{"name": "s", "command": PY_BLOCKED, "count_pattern": COUNT}])
+        self.assertIn("suite s: BLOCKED (SUITE BLOCKED: tool x missing)", out)
+        self.assertIn("    | SUITE BLOCKED: tool x missing", out)  # echoed indented, never a marker
+
+
 class RealConfigTests(unittest.TestCase):
-    def test_m0_suites_file_requires_python_unittest_only(self):
+    def test_m1_suites_file(self):
+        # Replaces the M0 check (python-unittest only): the fast tier is still exactly python-unittest,
+        # and stage M1 adds the full-tier legacy, core and mod suites.
         cfg = run_all.load_suites(HERE / "suites.json")
-        required = run_all.required_suites(cfg)
-        self.assertEqual([s["name"] for s in required], ["python-unittest"])
-        self.assertEqual(required[0]["command"][:4], ["{python}", "-m", "unittest", "discover"])
-        self.assertTrue(required[0].get("count_pattern"))
+        self.assertEqual(cfg["stage"], "M1")
+        fast = run_all.selected_suites(cfg, "fast")
+        self.assertEqual([s["name"] for s in fast], ["python-unittest"])
+        self.assertEqual(fast[0]["command"][:4], ["{python}", "-m", "unittest", "discover"])
+        self.assertTrue(fast[0].get("count_pattern"))
+        full = {s["name"]: s for s in run_all.selected_suites(cfg, "full")}
+        self.assertEqual(sorted(full), ["core", "legacy", "mod", "python-unittest"])
+        for name in ("legacy", "core", "mod"):
+            with self.subTest(suite=name):
+                self.assertEqual(full[name].get("tier"), "full")
+                self.assertEqual(full[name].get("required_from"), "M1")
+                self.assertTrue(full[name].get("count_pattern"))
+                self.assertTrue((HERE.parent / full[name]["command"][1]).is_file(), full[name]["command"])
+        legacy = full["legacy"]["command"]
+        self.assertEqual(legacy[1:4], ["tests/legacy_mirror.py", "--set", "legacy"])
+        self.assertEqual(legacy[legacy.index("--expect") + 1], "218")
+        self.assertEqual(full["core"]["command"][1:4], ["tests/legacy_mirror.py", "--set", "core"])
+        self.assertEqual(full["mod"]["command"][1:], ["tests/mod_suite.py"])
+        self.assertIn("verify_timeout_s", cfg["_measured"])
 
     def test_recursive_default_run_is_blocked(self):
         # As if run_all.py were started again from inside a suite that run_all.py launched.

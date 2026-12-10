@@ -29,7 +29,6 @@ import importlib.util
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
 from datetime import datetime, timezone
@@ -345,6 +344,85 @@ def take_ownership(root: Path, environ, status: dict, would: str, confirm_stoppe
 
 # ---------- agy ----------
 
+def _env_get(environ, name, default=None):
+    """Environment lookup by name, case-insensitive (Windows variable names)."""
+    if name in environ:
+        return environ[name]
+    for key, value in environ.items():
+        if key.upper() == name.upper():
+            return value
+    return default
+
+
+def resolve_executable(name: str, environ):
+    """Find `name` on PATH without ever looking in the current folder (unlike shutil.which on Windows).
+
+    Only absolute PATH entries are searched, in order, with PATHEXT on Windows. An empty or relative
+    entry ('.', '', 'bin') is not searched; if it would supply `name` (resolved against the cwd, as a
+    shell would) the lookup is refused instead of silently skipping it."""
+    exts = [""]
+    if os.name == "nt":
+        pathext = _env_get(environ, "PATHEXT") or ".COM;.EXE;.BAT;.CMD"
+        listed = [e.lower() for e in pathext.split(os.pathsep) if e]
+        exts = [""] if os.path.splitext(name)[1].lower() in listed else listed
+
+    def candidate(folder):
+        for ext in exts:
+            path = os.path.join(folder, name + ext)
+            if os.path.isfile(path) and (os.name == "nt" or os.access(path, os.X_OK)):
+                return path
+        return None
+
+    for entry in (_env_get(environ, "PATH") or "").split(os.pathsep):
+        entry = entry.strip().strip('"')
+        if not entry or not os.path.isabs(entry):
+            found = candidate(entry or os.curdir)
+            if found:
+                raise Refused("{} 실행 파일이 상대 PATH 항목({})에서 나온다: {}".format(
+                    name, entry or "빈 항목", os.path.abspath(found)))
+            continue
+        found = candidate(entry)
+        if found:
+            return found
+    return None
+
+
+def _path_forms(path) -> set:
+    """Normalized spellings of one path: absolute and fully resolved (junction/symlink, 8.3 short name,
+    drive letter case), each case-folded."""
+    text = str(path)
+    forms = {os.path.normcase(os.path.abspath(text))}
+    try:
+        forms.add(os.path.normcase(os.path.realpath(text)))
+    except (OSError, ValueError):
+        pass
+    return forms
+
+
+def _inside(path_forms: set, base_forms: set) -> bool:
+    for p in path_forms:
+        for b in base_forms:
+            try:
+                if os.path.commonpath([p, b]) == b:
+                    return True
+            except ValueError:  # different drives
+                continue
+    return False
+
+
+def check_agy_location(agy, root: Path) -> str:
+    """Fail closed when the resolved agy could be a file the repository (or the cwd) put there."""
+    agy = str(agy)
+    if not os.path.isabs(agy):
+        raise Refused("agy 실행 파일 경로가 상대 경로다(상대 PATH 항목): {}".format(agy))
+    forms = _path_forms(agy)
+    if _inside(forms, _path_forms(root)):
+        raise Refused("agy 실행 파일이 프로젝트 루트 안에 있다: {}".format(agy))
+    if _inside(forms, _path_forms(os.getcwd())):
+        raise Refused("agy 실행 파일이 현재 폴더(cwd) 안에 있다: {}".format(agy))
+    return agy
+
+
 def agy_env(environ, fence: str, token=None) -> dict:
     """agy's environment: secrets and old owner variables removed, then the fence (and manager token)."""
     env = dict(environ)
@@ -385,6 +463,7 @@ def preflight(a, root: Path, environ, isatty, which):
     agy = which("agy")
     if not agy:
         raise Refused("agy를 PATH에서 찾지 못했다(Antigravity CLI 설치 확인)")
+    agy = check_agy_location(agy, root)
     if not which("uv"):
         raise Refused("uv를 PATH에서 찾지 못했다(훅 실행에 필요)")
     stop = read_account_stop(root)
@@ -553,7 +632,7 @@ def _default_isatty(stream) -> bool:
         return False
 
 
-def main(argv, *, runner=subprocess.call, isatty=None, environ=None, which=shutil.which) -> int:
+def main(argv, *, runner=subprocess.call, isatty=None, environ=None, which=None) -> int:
     argv = list(argv)
     if not argv or argv[0].startswith("-"):
         argv = ["start"] + argv
@@ -563,6 +642,9 @@ def main(argv, *, runner=subprocess.call, isatty=None, environ=None, which=shuti
         return e.code if isinstance(e.code, int) else 2
     environ = dict(os.environ if environ is None else environ)
     isatty = isatty or _default_isatty
+    if which is None:
+        def which(name):
+            return resolve_executable(name, environ)
     try:
         root = find_root(environ)
         return COMMANDS[a.cmd](a, root, environ, runner, isatty, which)

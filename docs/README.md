@@ -17,6 +17,8 @@ Phase 0~3 조사 및 후보 분석 초안 작성 완료. Phase 4 사용자 논�
 
 보안 및 권한 단계 승인: [ADR-0006](adr/0006-security-and-permission-levels.md).
 
+Core 중심 Runtime 및 다중 UI 병행 승인: [ADR-0007](adr/0007-core-centered-runtime.md).
+
 ## 진행 순서
 - Phase 0: [AsterBraid 조사](phase-0-asterbraid.md)
 - Phase 1: [Paseo 조사](phase-1-paseo.md)

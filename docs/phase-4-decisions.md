@@ -1,5 +1,5 @@
 # Phase 4 — 사용자와 논의할 선택지 및 ADR 후보
-상태: 논의 진행. [Phase 0~3 재검토](phase-0-3-review.md) 반영. Phase 0~3 조사 완료. 사용자 승인 방향은 [ADR-0001](adr/0001-integration-direction.md) 참조. 세부 기술 ADR 및 구현 승인은 미결.
+상태: 방향 논의 종료, [최종 재검토](phase-4-final-review.md) 반영. [Phase 0~3 재검토](phase-0-3-review.md) 반영. Phase 0~3 조사 완료. 사용자 승인 방향은 [ADR-0001](adr/0001-integration-direction.md) 참조. 세부 기술 ADR 및 구현 승인은 미결.
 ## 재검토 반영
 기존 Python 엔진 9개 기준 커밋 일치 및 CI 성공 기록 2건 확인. toolPolicy는 provider 자체 허용 동작을 막지 못하며, turn.after는 차단형 Hook이 아니다. 기존 MERGING 중 새 결정은 경고/후속 작업 처리라는 의미를 갖는다. E는 별도 범용 adapter 개발이 아니라 B + 기존 CLI 모드/계약 검증이다. 실제 실행/권한 PoC는 미실행. 방향 승인 ADR-0001 기록; 세부 기술 미결.
 
@@ -23,13 +23,13 @@
 ## 승인: Core 중심 실행과 Web UI 상시 병행
 사용자가 Paseo 중심인지 Core 중심인지, Paseo 연결 상태에서도 자체 웹 UI를 계속 사용할 수 있는지 질문했다. 추천 후보: Core가 상태/정책/검증의 원본이고 선택적 공통 host/runtime이 관제 API 및 독립 웹 UI를 제공하며, Paseo는 실행/UI 어댑터로 연결한다. Paseo 모드에서도 동일 host와 웹 UI의 동시 관측/제어를 허용하는 설계 검토. 단일 실행 소유자 및 명령 중복 방지, 웹 UI의 프로세스 수명/자동 시작/종료 정책, legacy CLI 단독 사용 시 host 필수 여부는 미결. 사용자가 방향을 승인했다. [ADR-0007](adr/0007-core-centered-runtime.md) 참조. 이전 standalone 전용 host 후보는 공통 Runtime 방향으로 수정한다. 상세 프로세스 수명/배포 계약은 미결.
 
-## 남은 사용자 방향 논의 (제안)
+## 마지막 사용자 방향 논의 (완료)
 1. 보안/권한·승인 및 자동화 경계 (방향 승인 완료).
 2. 설치/배포·프로젝트 관리·로컬/원격 접근 범위 (방향 승인). [ADR-0008](adr/0008-modular-installation-and-project-management.md). 사용자 개발 기간/규모 우려: 장기 목표와 첫 출시 범위를 분리하는 마지막 논의에서 반영.
-3. 첫 릴리스와 이후 마일스톤의 범위 및 완료 기준 (마지막 논의 진행). 사용자 우선순위: Paseo에서 Claude Code/Codex/Antigravity 등을 AsterBraid 역할로 배정하고 기존 검증·통합 흐름이 실제로 동작하는 간단한 혼합 공급자 MVP. 전체 Runtime/Web UI/직접 실행을 선행하지 않는다. [ADR-0009](adr/0009-paseo-first-mvp.md) 세부 제안 승인 대기.
-세부 Worktree 소유권, 잠금/복구, API, 저장 형식, UI 기술 및 테스트는 Phase 5~8에서 설계하고 중요한 trade-off만 사용자에게 확인한다. 이 세 묶음은 논의 효율을 위한 제안이며 추가 쟁점이 생길 수 있다.
+3. 첫 릴리스와 이후 마일스톤의 범위 및 완료 기준 (방향 확정). 사용자 우선순위: Paseo에서 Claude Code/Codex/Antigravity 등을 AsterBraid 역할로 배정하고 기존 검증·통합 흐름이 실제로 동작하는 간단한 혼합 공급자 MVP. 전체 Runtime/Web UI/직접 실행을 선행하지 않는다. [ADR-0009](adr/0009-paseo-first-mvp.md) 방향 확정.
+세부 계약은 [Phase 5](phase-5-architecture.md)~[Phase 8](phase-8-milestones.md) 기준안 참조. 실제 PoC에서 중요한 trade-off만 사용자에게 확인한다.
 
-## 세부 결정 후보
+## 초기 세부 결정 후보 (역사 기록; 최신 Phase 5~9 우선)
 | ID | 질문 | 선택지 | 조사 기반 추천 |
 |---|---|---|---|
 | ADR-001 | 엔진 보존 | Python CLI 그대로 / Python 리팩터링 / TS 재작성 | CLI 우선, 필요한 작은 수정만 |
@@ -62,4 +62,4 @@ O-004: worktree lifetime, event loss, remote auth, no-relay, Windows/Linux.
 O-005: 코드 재사용률·토큰·성능·E2E 결과는 미측정.
 O-006: integration 중 decision/evidence 변경 race 및 approval identity.
 ## 이후
-Phase 5 핵심 아키텍처/ADR, Phase 6 명령·데이터·상태·오류·보안 상세 계약, Phase 7 검증 전략, Phase 8 milestone/exit criteria, Phase 9 최종 설계 및 구현 인계. ADR-0001~0008 방향 승인, ADR-0009 세부 MVP 범위 논의 중, 세부 기술 ADR 미결. 
+Phase 5 핵심 아키텍처/ADR, Phase 6 명령·데이터·상태·오류·보안 상세 계약, Phase 7 검증 전략, Phase 8 milestone/exit criteria, Phase 9 최종 설계 및 구현 인계. ADR-0001~0009 방향 확정. [Phase 9 구현 인계](phase-9-handoff.md) 참조. 실제 PoC 및 구현 승인은 미완료. 

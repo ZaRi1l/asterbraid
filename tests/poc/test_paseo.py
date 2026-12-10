@@ -168,6 +168,15 @@ class ProviderListingTests(unittest.TestCase):
         self.assertEqual(paseo.parse_json('{"a": 1}\n\nTrusting plugin code: ...'), {"a": 1})
         self.assertIsNone(paseo.parse_json(""))
 
+    def test_provider_notices_are_not_tool_calls(self):
+        notice = {"type": "tool_call", "name": "codex_retry", "status": "completed",
+                  "detail": {"input": {"type": "plain_text", "label": "Reconnected", "text": "stream disconnected"}}}
+        shell = {"type": "tool_call", "name": "shell", "status": "completed",
+                 "detail": {"input": {"command": "git status"}}}
+        self.assertEqual(paseo.model_tool_calls([notice]), [])
+        self.assertEqual(paseo.model_tool_calls([notice, shell, "junk"]), [shell])
+        self.assertEqual(paseo.model_tool_calls(None), [])
+
 
 if __name__ == "__main__":
     unittest.main()

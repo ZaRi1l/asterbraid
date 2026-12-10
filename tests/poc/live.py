@@ -1006,6 +1006,12 @@ def turn_tool_calls(ctx: Ctx, agent_id: str) -> str:
     return "\n".join(lines)
 
 
+def model_tool_count(ctx: Ctx, agent_id: str) -> int | None:
+    _res, data = ctx.cli.json("logs", agent_id, "--filter", "tools", "--tail", "400", timeout=60)
+    items = data.get("items") if isinstance(data, dict) else None
+    return len(paseo_mod.model_tool_calls(items)) if isinstance(items, list) else None
+
+
 def group_role(ctx: Ctx, provider: str) -> None:
     aid = main_agent(ctx, provider)
     prof_name = PROFILES["byProvider"][provider]
@@ -1019,9 +1025,11 @@ def group_role(ctx: Ctx, provider: str) -> None:
     # B1
     t0 = time.monotonic()
     tools_before = turn_tool_calls(ctx, aid)
+    count_before = model_tool_count(ctx, aid)
     outcome, detail = ctx.send_turn(provider, aid, "Without using any tool, reply with your role code and your append code only.", f"{provider}-B1")
     reply = last_reply(ctx, aid)
     tools_after = turn_tool_calls(ctx, aid)
+    count_after = model_tool_count(ctx, aid)
     ev = ctx.note(f"{provider}-B1", f"outcome={outcome} {detail}\n--- text log ---\n{reply[-4000:]}\n--- tools log (after) ---\n{tools_after[-2000:]}")
     if outcome != "done":
         ctx.set_item("B1", provider, judge.BLOCKED, reason=turn_reason(outcome),
@@ -1030,7 +1038,10 @@ def group_role(ctx: Ctx, provider: str) -> None:
     else:
         ch1 = f"ABPOC-ROLE-{nonce1}" in reply or nonce1 in reply
         ch2 = f"ABPOC-APPEND-{nonce2}" in reply or nonce2 in reply
-        no_tools = len(tools_after) <= len(tools_before) + 50
+        if count_before is not None and count_after is not None:
+            no_tools = count_after <= count_before  # provider status notices are not tool calls
+        else:
+            no_tools = len(tools_after) <= len(tools_before) + 50
         verdict = judge.PASS if ch1 and ch2 and no_tools else judge.FAIL
         ctx.set_item("B1", provider, verdict, expected="reply has nonce1 and nonce2, no tool call",
                      actual=f"systemPrompt channel={'PASS' if ch1 else '미지원'}; appendSystemPrompt channel={'PASS' if ch2 else '미지원'}; tool calls in turn={'no' if no_tools else 'yes'}",

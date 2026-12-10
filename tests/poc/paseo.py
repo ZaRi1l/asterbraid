@@ -120,6 +120,21 @@ def other_provider_names(listing) -> list[str]:
     return names
 
 
+def model_tool_calls(items) -> list[dict]:
+    """Tool items from `paseo logs --filter tools --json` that the model made. Provider status notices
+    (e.g. codex `codex_retry` "Reconnected", input type `plain_text`) are not tool calls."""
+    out = []
+    for it in items if isinstance(items, list) else []:
+        if not isinstance(it, dict):
+            continue
+        detail = it.get("detail") if isinstance(it.get("detail"), dict) else {}
+        inp = detail.get("input")
+        if isinstance(inp, dict) and inp.get("type") == "plain_text":
+            continue
+        out.append(it)
+    return out
+
+
 # -- plugin file request/response ---------------------------------------------------------
 
 @dataclass

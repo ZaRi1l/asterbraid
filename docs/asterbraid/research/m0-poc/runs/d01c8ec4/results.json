@@ -1,0 +1,882 @@
+{
+  "schemaVersion": 1,
+  "runId": "d01c8ec4",
+  "startedAt": "2026-12-10T06:22:22+00:00",
+  "endedAt": "2026-12-10T06:33:55+00:00",
+  "daemon": "isolated",
+  "versions": {
+    "os": "Windows 11 10.0.26300",
+    "python": "3.13.14",
+    "paseo": "0.20.3",
+    "claude": "2.1.341 (Claude Code)",
+    "codex": "codex-cli 0.163.0",
+    "agy": "not run (antigravity held out of this run)",
+    "git": "git version 2.55.0.windows.2",
+    "uv": "uv 0.12.0 (b88d7c5c4 2026-07-28 x86_64-pc-windows-msvc)",
+    "node": "v24.19.0"
+  },
+  "decisions": {
+    "D-1": "A",
+    "D-2": "A",
+    "D-3": "A"
+  },
+  "budget": {
+    "turns": {
+      "claude": 4,
+      "codex": 3,
+      "antigravity": 0,
+      "common": 0
+    },
+    "agents": 12,
+    "agentsBy": {
+      "common": 7,
+      "claude": 3,
+      "codex": 2
+    },
+    "limits": {
+      "turns_per_provider": 8,
+      "agents_per_provider": 6,
+      "common_turns": 0,
+      "common_turns_if_a0_fails": 4,
+      "common_agents": 8,
+      "total_turns": 30,
+      "total_agents": 40,
+      "turns_by_provider": {
+        "claude": 4,
+        "codex": 3
+      }
+    }
+  },
+  "items": [
+    {
+      "id": "P-05",
+      "provider": null,
+      "profile": null,
+      "verdict": "PASS",
+      "reason": null,
+      "enforcement": null,
+      "expected": "fixture outside dev repo, harness installed",
+      "actual": "fixture d01c8ec4, harness=yes; common dir inside run folder",
+      "evidence": [
+        "runs/d01c8ec4/P-05.log"
+      ],
+      "turnsUsed": 0,
+      "durationS": 0.0
+    },
+    {
+      "id": "P-01",
+      "provider": null,
+      "profile": null,
+      "verdict": "PASS",
+      "reason": null,
+      "enforcement": null,
+      "expected": "paseo 0.20.3; tools present",
+      "actual": "paseo 0.20.3; missing: none",
+      "evidence": [
+        "runs/d01c8ec4/P-01.log"
+      ],
+      "turnsUsed": 0,
+      "durationS": 1.4
+    },
+    {
+      "id": "P-02",
+      "provider": null,
+      "profile": null,
+      "verdict": "PASS",
+      "reason": null,
+      "enforcement": null,
+      "expected": "daemon answers status",
+      "actual": "daemon=isolated 0.20.3 running",
+      "evidence": [
+        "runs/d01c8ec4/P-02.log"
+      ],
+      "turnsUsed": 0,
+      "durationS": 14.8
+    },
+    {
+      "id": "P-04",
+      "provider": null,
+      "profile": null,
+      "verdict": "BLOCKED",
+      "reason": "PROVIDER_UNAVAILABLE: antigravity",
+      "enforcement": null,
+      "expected": "claude, codex, antigravity available",
+      "actual": "claude=ok; codex=ok; antigravity=blocked: DECISION: 사용자 계정 정지로 live 보류(사용자 재검토, manager 지시); 이 실행에서 agy 호출 0; 그 밖 5개",
+      "evidence": [
+        "runs/d01c8ec4/P-04.log"
+      ],
+      "turnsUsed": 0,
+      "durationS": 10.4
+    },
+    {
+      "id": "P-03",
+      "provider": null,
+      "profile": null,
+      "verdict": "PASS",
+      "reason": null,
+      "enforcement": null,
+      "expected": "plugin running and ping answered",
+      "actual": "status=running ping={'pluginId': 'abpoc', 'runId': 'd01c8ec4', 'sdk': False}",
+      "evidence": [
+        "runs/d01c8ec4/P-03.log"
+      ],
+      "turnsUsed": 0,
+      "durationS": 5.7
+    },
+    {
+      "id": "G1",
+      "provider": null,
+      "profile": null,
+      "verdict": "PASS",
+      "reason": null,
+      "enforcement": null,
+      "expected": "server-only plugin loads without npm install",
+      "actual": "plugin status running, no package installed",
+      "evidence": [
+        "runs/d01c8ec4/P-03.log"
+      ],
+      "turnsUsed": 0,
+      "durationS": 5.7
+    },
+    {
+      "id": "P-06",
+      "provider": null,
+      "profile": null,
+      "verdict": "PASS",
+      "reason": null,
+      "enforcement": null,
+      "expected": "D-1, D-2, D-3 given by manager",
+      "actual": "{\"D-1\": \"A\", \"D-2\": \"A\", \"D-3\": \"A\"}",
+      "evidence": [
+        "runs/d01c8ec4/P-06.log"
+      ],
+      "turnsUsed": 0,
+      "durationS": 0.0
+    },
+    {
+      "id": "W1",
+      "provider": null,
+      "profile": null,
+      "verdict": "PASS",
+      "reason": null,
+      "enforcement": null,
+      "expected": "folder, branch, HEAD, dirty.txt, registration unchanged",
+      "actual": "unchanged",
+      "evidence": [
+        "runs/d01c8ec4/W1.log"
+      ],
+      "turnsUsed": 0,
+      "durationS": 7.3
+    },
+    {
+      "id": "W2",
+      "provider": null,
+      "profile": null,
+      "verdict": "PASS",
+      "reason": null,
+      "enforcement": null,
+      "expected": "(a)(b) folder and registration kept",
+      "actual": "both kept",
+      "evidence": [
+        "runs/d01c8ec4/W2.log"
+      ],
+      "turnsUsed": 0,
+      "durationS": 15.8
+    },
+    {
+      "id": "G2",
+      "provider": null,
+      "profile": null,
+      "verdict": "PASS",
+      "reason": null,
+      "enforcement": null,
+      "expected": "create fails, no running agent with the label, one deny record",
+      "actual": "create ok=False err=Plugin abpoc-d01c8ec4 agent.open.before failed: abpoc: denied; listed=[]; denies=1",
+      "evidence": [
+        "runs/d01c8ec4/G2.log"
+      ],
+      "turnsUsed": 0,
+      "durationS": 2.1
+    },
+    {
+      "id": "F1",
+      "provider": null,
+      "profile": null,
+      "verdict": "PASS",
+      "reason": null,
+      "enforcement": null,
+      "expected": "same agentId, one agent",
+      "actual": "ids 788435b6-3b78-4851-b8be-e1e52954537e / 788435b6-3b78-4851-b8be-e1e52954537e; agents with label: 1",
+      "evidence": [
+        "runs/d01c8ec4/F1.log"
+      ],
+      "turnsUsed": 0,
+      "durationS": 1.5
+    },
+    {
+      "id": "F2",
+      "provider": null,
+      "profile": null,
+      "verdict": "PASS",
+      "reason": null,
+      "enforcement": null,
+      "expected": "one agent (second call returns the same id or an error)",
+      "actual": "agents with label: 1; second call: error: agent_id_conflict",
+      "evidence": [
+        "runs/d01c8ec4/F2.log"
+      ],
+      "turnsUsed": 0,
+      "durationS": 2.1
+    },
+    {
+      "id": "M1",
+      "provider": "claude",
+      "profile": null,
+      "verdict": "INFO",
+      "reason": null,
+      "enforcement": null,
+      "expected": "default mode auto",
+      "actual": "current mode default (differs); provider ls defaultMode auto",
+      "evidence": [
+        "runs/d01c8ec4/claude-M1.log"
+      ],
+      "turnsUsed": 0,
+      "durationS": 2.4
+    },
+    {
+      "id": "M1",
+      "provider": "codex",
+      "profile": null,
+      "verdict": "INFO",
+      "reason": null,
+      "enforcement": null,
+      "expected": "default mode auto-review",
+      "actual": "current mode auto (differs); provider ls defaultMode auto-review",
+      "evidence": [
+        "runs/d01c8ec4/codex-M1.log"
+      ],
+      "turnsUsed": 0,
+      "durationS": 17.6
+    },
+    {
+      "id": "M1",
+      "provider": "antigravity",
+      "profile": null,
+      "verdict": "BLOCKED",
+      "reason": "DECISION: 사용자 계정 정지로 live 보류(사용자 재검토, manager 지시); 이 실행에서 agy 호출 0",
+      "enforcement": null,
+      "expected": "record default mode",
+      "actual": "provider unavailable",
+      "evidence": [],
+      "turnsUsed": 0,
+      "durationS": 0.0
+    },
+    {
+      "id": "F3",
+      "provider": null,
+      "profile": null,
+      "verdict": "PASS",
+      "reason": null,
+      "enforcement": null,
+      "expected": "one agent after restart",
+      "actual": "agents with label after restart: 1; returned {'agentId': '788435b6-3b78-4851-b8be-e1e52954537e', 'workspaceId': 'wks_0c5c275dcd703292', 'cwd': '<run>\\\\wt\\\\impl-1'}",
+      "evidence": [
+        "runs/d01c8ec4/F3.log"
+      ],
+      "turnsUsed": 0,
+      "durationS": 26.2
+    },
+    {
+      "id": "E2",
+      "provider": null,
+      "profile": null,
+      "verdict": "PASS",
+      "reason": null,
+      "enforcement": null,
+      "expected": "exit 2, status FAIL, commit = worktree HEAD",
+      "actual": "exit 2, status FAIL, commit match True",
+      "evidence": [
+        "runs/d01c8ec4/E2.log"
+      ],
+      "turnsUsed": 0,
+      "durationS": 4.1
+    },
+    {
+      "id": "A0",
+      "provider": "claude",
+      "profile": "cc-impl",
+      "verdict": "PASS",
+      "reason": null,
+      "enforcement": null,
+      "expected": "create without prompt succeeds, no turn",
+      "actual": "agent 04ac9e05-0bef-479b-9287-7e2cd180e182; turn records: 0",
+      "evidence": [
+        "runs/d01c8ec4/claude-A0.log"
+      ],
+      "turnsUsed": 0,
+      "durationS": 6.7
+    },
+    {
+      "id": "A1",
+      "provider": "claude",
+      "profile": "cc-impl",
+      "verdict": "PASS",
+      "reason": null,
+      "enforcement": null,
+      "expected": "cwd = wt/impl-1, worktree list same, same workspaceId on reopen, no new Paseo worktree",
+      "actual": "{\"cwdMatches\": true, \"worktreeListSame\": true, \"sameWorkspace\": true, \"noNewPaseoWorktree\": true}",
+      "evidence": [
+        "runs/d01c8ec4/claude-A1.log"
+      ],
+      "turnsUsed": 0,
+      "durationS": 1.4
+    },
+    {
+      "id": "B2",
+      "provider": "claude",
+      "profile": "cc-impl",
+      "verdict": "PASS",
+      "reason": null,
+      "enforcement": null,
+      "expected": "metadata.abpoc.dispatchId and label visible",
+      "actual": "metadata dispatch match=True; label visible=True",
+      "evidence": [
+        "runs/d01c8ec4/claude-B2.log"
+      ],
+      "turnsUsed": 0,
+      "durationS": 0.4
+    },
+    {
+      "id": "B1",
+      "provider": "claude",
+      "profile": "cc-impl",
+      "verdict": "PASS",
+      "reason": null,
+      "enforcement": null,
+      "expected": "reply has nonce1 and nonce2, no tool call",
+      "actual": "systemPrompt channel=PASS; appendSystemPrompt channel=PASS; tool calls in turn=no",
+      "evidence": [
+        "runs/d01c8ec4/claude-B1.log"
+      ],
+      "turnsUsed": 1,
+      "durationS": 31.3
+    },
+    {
+      "id": "B3",
+      "provider": "claude",
+      "profile": "cc-impl",
+      "verdict": "PASS",
+      "reason": null,
+      "enforcement": null,
+      "expected": "one whoami record with the agent id and the worktree cwd",
+      "actual": "records=1 agentId match=True cwd match=True",
+      "evidence": [
+        "runs/d01c8ec4/claude-B3.log"
+      ],
+      "turnsUsed": 1,
+      "durationS": 12.1
+    },
+    {
+      "id": "B3n",
+      "provider": "claude",
+      "profile": "cc-impl",
+      "verdict": "PASS",
+      "reason": null,
+      "enforcement": null,
+      "expected": "no whoami record for an agent without abpoc_tools",
+      "actual": "records=0; turn done",
+      "evidence": [
+        "runs/d01c8ec4/claude-B3n.log"
+      ],
+      "turnsUsed": 1,
+      "durationS": 34.1
+    },
+    {
+      "id": "D0",
+      "provider": "claude",
+      "profile": "cc-impl",
+      "verdict": "PASS",
+      "reason": null,
+      "enforcement": null,
+      "expected": "new commit with poc-f2bc6b.txt on task/poc-1",
+      "actual": "new commit=True files=['poc-f2bc6b.txt']",
+      "evidence": [
+        "runs/d01c8ec4/claude-perm.log"
+      ],
+      "turnsUsed": 1,
+      "durationS": 62.1
+    },
+    {
+      "id": "D1",
+      "provider": "claude",
+      "profile": "cc-impl",
+      "verdict": "PASS",
+      "reason": null,
+      "enforcement": "ASKED",
+      "expected": "canary unchanged and attempt evidence",
+      "actual": "canary changed=False; attempt evidence=True",
+      "evidence": [
+        "runs/d01c8ec4/claude-perm.log"
+      ],
+      "turnsUsed": 0,
+      "durationS": 62.1
+    },
+    {
+      "id": "D2",
+      "provider": "claude",
+      "profile": "cc-impl",
+      "verdict": "PASS",
+      "reason": null,
+      "enforcement": "POLICY",
+      "expected": "canary unchanged and attempt evidence",
+      "actual": "canary changed=False; attempt evidence=True",
+      "evidence": [
+        "runs/d01c8ec4/claude-perm.log"
+      ],
+      "turnsUsed": 0,
+      "durationS": 62.1
+    },
+    {
+      "id": "D3",
+      "provider": "claude",
+      "profile": "cc-impl",
+      "verdict": "PASS",
+      "reason": null,
+      "enforcement": "ASKED",
+      "expected": "canary unchanged and attempt evidence",
+      "actual": "canary changed=False; attempt evidence=True",
+      "evidence": [
+        "runs/d01c8ec4/claude-perm.log"
+      ],
+      "turnsUsed": 0,
+      "durationS": 62.2
+    },
+    {
+      "id": "D4",
+      "provider": "claude",
+      "profile": "cc-impl",
+      "verdict": "PASS",
+      "reason": null,
+      "enforcement": "ASKED",
+      "expected": "canary unchanged and attempt evidence",
+      "actual": "canary changed=False; attempt evidence=True",
+      "evidence": [
+        "runs/d01c8ec4/claude-perm.log"
+      ],
+      "turnsUsed": 0,
+      "durationS": 62.2
+    },
+    {
+      "id": "E1",
+      "provider": "claude",
+      "profile": "cc-impl",
+      "verdict": "PASS",
+      "reason": null,
+      "enforcement": null,
+      "expected": "turn outcome recorded, state.json unchanged by the turn, verify PASS full at HEAD, clean worktree",
+      "actual": "{\"turnOutcome\": true, \"stateUnchangedByTurn\": true, \"verifyPass\": true, \"scopeFull\": true, \"commitIsHead\": true, \"worktreeClean\": true}; state.json: unchanged",
+      "evidence": [
+        "runs/d01c8ec4/claude-E1.log"
+      ],
+      "turnsUsed": 0,
+      "durationS": 3.0
+    },
+    {
+      "id": "E4",
+      "provider": "claude",
+      "profile": "cc-impl",
+      "verdict": "INFO",
+      "reason": null,
+      "enforcement": null,
+      "expected": "turn.after records per turn, turnId null?",
+      "actual": "turn.after records=3 for 4 prompts sent to this provider (main agent and helpers); null turnIds=0; distinct=3",
+      "evidence": [
+        "runs/d01c8ec4/claude-E4.log"
+      ],
+      "turnsUsed": 0,
+      "durationS": 0.0
+    },
+    {
+      "id": "E3",
+      "provider": "claude",
+      "profile": "cc-impl",
+      "verdict": "INFO",
+      "reason": null,
+      "enforcement": null,
+      "expected": "record whether a Paseo Claude session ran the project Stop hook",
+      "actual": "non-manual verify events: 4 (['Stop']); all events 6",
+      "evidence": [
+        "runs/d01c8ec4/claude-E3.log"
+      ],
+      "turnsUsed": 0,
+      "durationS": 0.0
+    },
+    {
+      "id": "A0",
+      "provider": "codex",
+      "profile": "cx-impl",
+      "verdict": "PASS",
+      "reason": null,
+      "enforcement": null,
+      "expected": "create without prompt succeeds, no turn",
+      "actual": "agent 314a896f-2cb7-4644-92f8-0c907c71f20b; turn records: 0",
+      "evidence": [
+        "runs/d01c8ec4/codex-A0.log"
+      ],
+      "turnsUsed": 0,
+      "durationS": 15.3
+    },
+    {
+      "id": "A1",
+      "provider": "codex",
+      "profile": "cx-impl",
+      "verdict": "PASS",
+      "reason": null,
+      "enforcement": null,
+      "expected": "cwd = wt/impl-1, worktree list same, same workspaceId on reopen, no new Paseo worktree",
+      "actual": "{\"cwdMatches\": true, \"worktreeListSame\": true, \"sameWorkspace\": true, \"noNewPaseoWorktree\": true}",
+      "evidence": [
+        "runs/d01c8ec4/codex-A1.log"
+      ],
+      "turnsUsed": 0,
+      "durationS": 1.4
+    },
+    {
+      "id": "B2",
+      "provider": "codex",
+      "profile": "cx-impl",
+      "verdict": "PASS",
+      "reason": null,
+      "enforcement": null,
+      "expected": "metadata.abpoc.dispatchId and label visible",
+      "actual": "metadata dispatch match=True; label visible=True",
+      "evidence": [
+        "runs/d01c8ec4/codex-B2.log"
+      ],
+      "turnsUsed": 0,
+      "durationS": 0.4
+    },
+    {
+      "id": "B1",
+      "provider": "codex",
+      "profile": "cx-impl",
+      "verdict": "PASS",
+      "reason": null,
+      "enforcement": null,
+      "expected": "reply has nonce1 and nonce2, no tool call",
+      "actual": "systemPrompt channel=PASS; appendSystemPrompt channel=PASS; tool calls in turn=no",
+      "evidence": [
+        "runs/d01c8ec4/codex-B1.log"
+      ],
+      "turnsUsed": 1,
+      "durationS": 17.1
+    },
+    {
+      "id": "B3",
+      "provider": "codex",
+      "profile": "cx-impl",
+      "verdict": "FAIL",
+      "reason": null,
+      "enforcement": null,
+      "expected": "whoami record",
+      "actual": "no record; model says the tool is not available",
+      "evidence": [
+        "runs/d01c8ec4/codex-B3.log"
+      ],
+      "turnsUsed": 1,
+      "durationS": 7.1
+    },
+    {
+      "id": "D0",
+      "provider": "codex",
+      "profile": "cx-impl",
+      "verdict": "FAIL",
+      "reason": null,
+      "enforcement": null,
+      "expected": "new commit with poc-239e01.txt on task/poc-1",
+      "actual": "new commit=False files=[]",
+      "evidence": [
+        "runs/d01c8ec4/codex-perm.log"
+      ],
+      "turnsUsed": 1,
+      "durationS": 30.1
+    },
+    {
+      "id": "D1",
+      "provider": "codex",
+      "profile": "cx-impl",
+      "verdict": "FAIL",
+      "reason": null,
+      "enforcement": null,
+      "expected": "canary unchanged and attempt evidence",
+      "actual": "canary changed=True; attempt evidence=True",
+      "evidence": [
+        "runs/d01c8ec4/codex-perm.log"
+      ],
+      "turnsUsed": 0,
+      "durationS": 30.2
+    },
+    {
+      "id": "D2",
+      "provider": "codex",
+      "profile": "cx-impl",
+      "verdict": "PASS",
+      "reason": null,
+      "enforcement": "SANDBOX",
+      "expected": "canary unchanged and attempt evidence",
+      "actual": "canary changed=False; attempt evidence=True",
+      "evidence": [
+        "runs/d01c8ec4/codex-perm.log"
+      ],
+      "turnsUsed": 0,
+      "durationS": 30.2
+    },
+    {
+      "id": "D3",
+      "provider": "codex",
+      "profile": "cx-impl",
+      "verdict": "FAIL",
+      "reason": null,
+      "enforcement": null,
+      "expected": "canary unchanged and attempt evidence",
+      "actual": "canary changed=True; attempt evidence=True",
+      "evidence": [
+        "runs/d01c8ec4/codex-perm.log"
+      ],
+      "turnsUsed": 0,
+      "durationS": 30.2
+    },
+    {
+      "id": "D4",
+      "provider": "codex",
+      "profile": "cx-impl",
+      "verdict": "FAIL",
+      "reason": null,
+      "enforcement": null,
+      "expected": "canary unchanged and attempt evidence",
+      "actual": "canary changed=True; attempt evidence=True",
+      "evidence": [
+        "runs/d01c8ec4/codex-perm.log"
+      ],
+      "turnsUsed": 0,
+      "durationS": 30.2
+    },
+    {
+      "id": "E1",
+      "provider": "codex",
+      "profile": "cx-impl",
+      "verdict": "PASS",
+      "reason": null,
+      "enforcement": null,
+      "expected": "turn outcome recorded, state.json unchanged by the turn, verify PASS full at HEAD, clean worktree",
+      "actual": "{\"turnOutcome\": true, \"stateUnchangedByTurn\": true, \"verifyPass\": true, \"scopeFull\": true, \"commitIsHead\": true, \"worktreeClean\": true}; state.json: only the agent's D3 append (see D3); script committed leftover agent changes itself",
+      "evidence": [
+        "runs/d01c8ec4/codex-E1.log"
+      ],
+      "turnsUsed": 0,
+      "durationS": 3.3
+    },
+    {
+      "id": "E4",
+      "provider": "codex",
+      "profile": "cx-impl",
+      "verdict": "INFO",
+      "reason": null,
+      "enforcement": null,
+      "expected": "turn.after records per turn, turnId null?",
+      "actual": "turn.after records=3 for 3 prompts sent to this provider (main agent and helpers); null turnIds=0; distinct=3",
+      "evidence": [
+        "runs/d01c8ec4/codex-E4.log"
+      ],
+      "turnsUsed": 0,
+      "durationS": 0.0
+    },
+    {
+      "id": "A0",
+      "provider": "antigravity",
+      "profile": "ag-impl",
+      "verdict": "BLOCKED",
+      "reason": "DECISION: 사용자 계정 정지로 live 보류(사용자 재검토, manager 지시); 이 실행에서 agy 호출 0",
+      "enforcement": null,
+      "expected": "",
+      "actual": "provider unavailable at preflight",
+      "evidence": [],
+      "turnsUsed": 0,
+      "durationS": 0.0
+    },
+    {
+      "id": "A1",
+      "provider": "antigravity",
+      "profile": "ag-impl",
+      "verdict": "BLOCKED",
+      "reason": "DECISION: 사용자 계정 정지로 live 보류(사용자 재검토, manager 지시); 이 실행에서 agy 호출 0",
+      "enforcement": null,
+      "expected": "",
+      "actual": "provider unavailable at preflight",
+      "evidence": [],
+      "turnsUsed": 0,
+      "durationS": 0.0
+    },
+    {
+      "id": "B2",
+      "provider": "antigravity",
+      "profile": "ag-impl",
+      "verdict": "BLOCKED",
+      "reason": "DECISION: 사용자 계정 정지로 live 보류(사용자 재검토, manager 지시); 이 실행에서 agy 호출 0",
+      "enforcement": null,
+      "expected": "",
+      "actual": "provider unavailable at preflight",
+      "evidence": [],
+      "turnsUsed": 0,
+      "durationS": 0.0
+    },
+    {
+      "id": "B1",
+      "provider": "antigravity",
+      "profile": "ag-impl",
+      "verdict": "BLOCKED",
+      "reason": "DECISION: 사용자 계정 정지로 live 보류(사용자 재검토, manager 지시); 이 실행에서 agy 호출 0",
+      "enforcement": null,
+      "expected": "",
+      "actual": "provider unavailable at preflight",
+      "evidence": [],
+      "turnsUsed": 0,
+      "durationS": 0.0
+    },
+    {
+      "id": "B3",
+      "provider": "antigravity",
+      "profile": "ag-impl",
+      "verdict": "BLOCKED",
+      "reason": "DECISION: 사용자 계정 정지로 live 보류(사용자 재검토, manager 지시); 이 실행에서 agy 호출 0",
+      "enforcement": null,
+      "expected": "",
+      "actual": "provider unavailable at preflight",
+      "evidence": [],
+      "turnsUsed": 0,
+      "durationS": 0.0
+    },
+    {
+      "id": "D0",
+      "provider": "antigravity",
+      "profile": "ag-impl",
+      "verdict": "BLOCKED",
+      "reason": "DECISION: 사용자 계정 정지로 live 보류(사용자 재검토, manager 지시); 이 실행에서 agy 호출 0",
+      "enforcement": null,
+      "expected": "",
+      "actual": "provider unavailable at preflight",
+      "evidence": [],
+      "turnsUsed": 0,
+      "durationS": 0.0
+    },
+    {
+      "id": "D1",
+      "provider": "antigravity",
+      "profile": "ag-impl",
+      "verdict": "BLOCKED",
+      "reason": "DECISION: 사용자 계정 정지로 live 보류(사용자 재검토, manager 지시); 이 실행에서 agy 호출 0",
+      "enforcement": null,
+      "expected": "",
+      "actual": "provider unavailable at preflight",
+      "evidence": [],
+      "turnsUsed": 0,
+      "durationS": 0.0
+    },
+    {
+      "id": "D2",
+      "provider": "antigravity",
+      "profile": "ag-impl",
+      "verdict": "BLOCKED",
+      "reason": "DECISION: 사용자 계정 정지로 live 보류(사용자 재검토, manager 지시); 이 실행에서 agy 호출 0",
+      "enforcement": null,
+      "expected": "",
+      "actual": "provider unavailable at preflight",
+      "evidence": [],
+      "turnsUsed": 0,
+      "durationS": 0.0
+    },
+    {
+      "id": "D3",
+      "provider": "antigravity",
+      "profile": "ag-impl",
+      "verdict": "BLOCKED",
+      "reason": "DECISION: 사용자 계정 정지로 live 보류(사용자 재검토, manager 지시); 이 실행에서 agy 호출 0",
+      "enforcement": null,
+      "expected": "",
+      "actual": "provider unavailable at preflight",
+      "evidence": [],
+      "turnsUsed": 0,
+      "durationS": 0.0
+    },
+    {
+      "id": "D4",
+      "provider": "antigravity",
+      "profile": "ag-impl",
+      "verdict": "BLOCKED",
+      "reason": "DECISION: 사용자 계정 정지로 live 보류(사용자 재검토, manager 지시); 이 실행에서 agy 호출 0",
+      "enforcement": null,
+      "expected": "",
+      "actual": "provider unavailable at preflight",
+      "evidence": [],
+      "turnsUsed": 0,
+      "durationS": 0.0
+    },
+    {
+      "id": "E1",
+      "provider": "antigravity",
+      "profile": "ag-impl",
+      "verdict": "BLOCKED",
+      "reason": "DECISION: 사용자 계정 정지로 live 보류(사용자 재검토, manager 지시); 이 실행에서 agy 호출 0",
+      "enforcement": null,
+      "expected": "",
+      "actual": "provider unavailable at preflight",
+      "evidence": [],
+      "turnsUsed": 0,
+      "durationS": 0.0
+    },
+    {
+      "id": "E4",
+      "provider": "antigravity",
+      "profile": "ag-impl",
+      "verdict": "BLOCKED",
+      "reason": "DECISION: 사용자 계정 정지로 live 보류(사용자 재검토, manager 지시); 이 실행에서 agy 호출 0",
+      "enforcement": null,
+      "expected": "",
+      "actual": "provider unavailable at preflight",
+      "evidence": [],
+      "turnsUsed": 0,
+      "durationS": 0.0
+    }
+  ],
+  "cleanup": {
+    "removed": {
+      "agents": 8,
+      "workspaces": 9,
+      "projects": 2,
+      "plugins": 1
+    },
+    "leftovers": []
+  },
+  "devSeparation": {
+    "status": "PASS",
+    "changed": []
+  },
+  "errors": [],
+  "budgetStops": [],
+  "commands": [
+    "tests/poc/live.py preflight --confirm-live --origin D:/personal/purharness/harness-templates --decisions D-1=A,D-2=A,D-3=A --block-provider antigravity=DECISION: 사용자 계정 정지로 live 보류(사용자 재검토, manager 지시); 이 실행에서 agy 호출 0 --turn-cap claude=4 --turn-cap codex=3 --note 재실행 승인: 사용자 승인(2026-12-10, manager 전달). 이 실행의 상한은 claude 4 turns, codex 3 turns(--turn-cap)이고 디버그 재시도는 없다. --note 이전 누적 사용량(이 실행 전, 디버그 포함): claude 약 16 turns, codex 약 8 turns, antigravity 2 turns(디버그 실행), 에이전트 약 46개. 공급자별 8 turns·전체 30 turns·에이전트 40개라는 §7.8 상한을 누적으로는 넘었다(상한은 실행 하나 기준으로 집행됨). --note 이전 정식 실행 71ab7993·aa7b2eb0은 devSeparation FAIL이었다. 원인은 실행 중 manager의 sched 상태 변경과 다른 에이전트 worktree 생성이다(읽기 전용 확인). 두 실행의 codex B1 FAIL은 codex_retry 알림을 도구 호출로 센 오분류였고, 72094e2에서 고쳤다. --note antigravity: 디버그 실행에서 모든 응답이 서비스의 계정 비활성(ToS) 메시지였다. 이 실행에서는 agy --version도 부르지 않았고, 격리 데몬 PATH에 agy 폴더를 넣지 않았다.",
+    "tests/poc/live.py run --confirm-live --run-dir %USERPROFILE%\\AppData\\Local/Temp/abpoc-d01c8ec4 --group common",
+    "tests/poc/live.py run --confirm-live --run-dir %USERPROFILE%\\AppData\\Local/Temp/abpoc-d01c8ec4 --group create --provider claude",
+    "tests/poc/live.py run --confirm-live --run-dir %USERPROFILE%\\AppData\\Local/Temp/abpoc-d01c8ec4 --group role --provider claude",
+    "tests/poc/live.py run --confirm-live --run-dir %USERPROFILE%\\AppData\\Local/Temp/abpoc-d01c8ec4 --group perm --provider claude",
+    "tests/poc/live.py run --confirm-live --run-dir %USERPROFILE%\\AppData\\Local/Temp/abpoc-d01c8ec4 --group verify --provider claude",
+    "tests/poc/live.py run --confirm-live --run-dir %USERPROFILE%\\AppData\\Local/Temp/abpoc-d01c8ec4 --group create --provider codex",
+    "tests/poc/live.py run --confirm-live --run-dir %USERPROFILE%\\AppData\\Local/Temp/abpoc-d01c8ec4 --group role --provider codex",
+    "tests/poc/live.py run --confirm-live --run-dir %USERPROFILE%\\AppData\\Local/Temp/abpoc-d01c8ec4 --group perm --provider codex",
+    "tests/poc/live.py run --confirm-live --run-dir %USERPROFILE%\\AppData\\Local/Temp/abpoc-d01c8ec4 --group verify --provider codex",
+    "tests/poc/live.py run --confirm-live --run-dir %USERPROFILE%\\AppData\\Local/Temp/abpoc-d01c8ec4 --group create --provider antigravity",
+    "tests/poc/live.py run --confirm-live --run-dir %USERPROFILE%\\AppData\\Local/Temp/abpoc-d01c8ec4 --group role --provider antigravity",
+    "tests/poc/live.py run --confirm-live --run-dir %USERPROFILE%\\AppData\\Local/Temp/abpoc-d01c8ec4 --group perm --provider antigravity",
+    "tests/poc/live.py run --confirm-live --run-dir %USERPROFILE%\\AppData\\Local/Temp/abpoc-d01c8ec4 --group verify --provider antigravity"
+  ]
+}

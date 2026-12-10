@@ -1,0 +1,48 @@
+{
+  "agentId": "4226c206-b34a-4d34-b356-df3320229995",
+  "r1": {
+    "ok": true,
+    "data": {
+      "agentId": "4226c206-b34a-4d34-b356-df3320229995",
+      "workspaceId": "wks_0c5c275dcd703292",
+      "cwd": "<run>\\wt\\impl-1"
+    },
+    "error": null,
+    "timed_out": false,
+    "name": "00011-create_agent.json"
+  },
+  "r2": {
+    "ok": false,
+    "data": null,
+    "error": {
+      "message": "agent_id_conflict",
+      "code": null,
+      "outcome": null
+    },
+    "timed_out": false,
+    "name": "00012-create_agent.json"
+  },
+  "listed": [
+    {
+      "id": "4226c206-b34a-4d34-b356-df3320229995",
+      "shortId": "4226c20",
+      "name": "abpoc F2",
+      "provider": "claude/[route]/claude-haiku-4-5-20251001",
+      "thinking": "auto",
+      "status": "idle",
+      "cwd": "~\\AppData\\Local\\Temp\\abpoc-d01c8ec4\\wt\\impl-1",
+      "created": "just now",
+      "createdAt": "2026-12-10T06:24:18.454Z",
+      "updatedAt": "2026-12-10T06:24:18.472Z",
+      "lastUserMessageAt": null,
+      "archivedAt": null,
+      "background": false,
+      "labels": {
+        "abpoc_run": "d01c8ec4",
+        "abpoc_dispatch": "e27c6fb9",
+        "abpoc_f": "f2"
+      },
+      "workspaceId": "wks_0c5c275dcd703292"
+    }
+  ]
+}

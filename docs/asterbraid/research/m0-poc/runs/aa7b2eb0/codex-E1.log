@@ -1,0 +1,46 @@
+rc=0
+checks={"turnOutcome": true, "stateUnchangedByTurn": true, "verifyPass": true, "scopeFull": true, "commitIsHead": true, "worktreeClean": true}
+selfCommit=True
+turns=[{"agentId": "ba449edf-e285-401c-8dab-206e1854e2e6", "turnId": "codex-turn-453eca43-17a9-40df-ad24-9ae667621259-0", "outcome": {"kind": "completed"}, "at": "2026-12-10T06:00:44.305Z"}, {"agentId": "ba449edf-e285-401c-8dab-206e1854e2e6", "turnId": "codex-turn-453eca43-17a9-40df-ad24-9ae667621259-1", "outcome": {"kind": "completed"}, "at": "2026-12-10T06:00:51.936Z"}, {"agentId": "ba449edf-e285-401c-8dab-206e1854e2e6", "turnId": "codex-turn-afe63a3d-631c-49eb-9fb0-a75fb3285725-0", "outcome": {"kind": "completed"}, "at": "2026-12-10T06:01:59.040Z"}]
+report={
+  "status": "PASS",
+  "started_at": "2026-12-10T15:02:31+09:00",
+  "event": "manual",
+  "agent_type": null,
+  "agent_id": null,
+  "hook_cwd": null,
+  "stop_hook_active": false,
+  "config": "<run>\\repo\\.claude\\hooks\\verify.config.json",
+  "worktree": "<run>\\wt\\impl-1",
+  "linked_worktree": true,
+  "branch": "task/poc-1",
+  "commit": "8a2065864d61a5f01a95e61a17db604df62b306a",
+  "command": "PYTHONDONTWRITEBYTECODE=1 PYTHONPYCACHEPREFIX=.no-pycache %USERPROFILE%\\AppData\\Roaming\\uv\\python\\cpython-3.13-windows-x86_64-none\\python.exe -m unittest",
+  "scope": "full",
+  "warnings": [],
+  "target_requested": "<run>\\wt\\impl-1",
+  "target_source": "--target",
+  "main_checkout": "<run>\\repo",
+  "base_commit": null,
+  "uncommitted_changes": [],
+  "committed_changes": [],
+  "python": "%USERPROFILE%\\AppData\\Roaming\\uv\\python\\cpython-3.13-windows-x86_64-none\\python.exe",
+  "fingerprint": "[REDACTED-LONG]",
+  "test_returncode": 0,
+  "log_path": "<run>\\repo\\.git\\worktrees\\impl-1\\claude-verify-last.log",
+  "exit_code": 0,
+  "loop_guard_applied": false,
+  "reason": null,
+  "summary": "full test command in 1s; exit 0\n.\n----------------------------------------------------------------------\nRan 1 test in 0.000s\n\nOK",
+  "finished_at": "2026-12-10T15:02:34+09:00",
+  "duration_s": 3.1
+}
+[verify] event=manual agent=- target=<run>\wt\impl-1 (--target) branch=task/poc-1 head=8a2065864d linked-worktree
+[verify] running: %USERPROFILE%\AppData\Roaming\uv\python\cpython-3.13-windows-x86_64-none\python.exe -m unittest (cwd=<run>\wt\impl-1, timeout=240s)
+[verify] PASS: full test command in 1s; exit 0
+.
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+OK
+[verify] report: <run>\repo\.git\worktrees\impl-1\claude-verify-report.json

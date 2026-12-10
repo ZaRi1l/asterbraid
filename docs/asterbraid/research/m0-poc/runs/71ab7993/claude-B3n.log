@@ -1,0 +1,12 @@
+outcome=done {"status": "idle", "pending": 0}
+whoami=[]
+--- reply ---
+[User] Call the tool abpoc_whoami exactly once, then reply DONE.
+I don't see the tool "abpoc_whoami" available in my set of tools. It's not listed in the available tools, and it's not in the deferred tools list either.
+
+Could you clarify:
+1. Is this a custom tool that needs to be registered or made available?
+2. Should I search for it using a different mechanism?
+3. Is there an MCP server or plugin that provides this tool?
+
+Without access to the tool, I cannot complete the request as stated.

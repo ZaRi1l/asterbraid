@@ -1,0 +1,35 @@
+{
+  "create": {
+    "ok": true,
+    "data": {
+      "agentId": "1cd80824-e5f9-4fd1-93c7-f08188f06165",
+      "workspaceId": "wks_0c5c275dcd703292",
+      "cwd": "<run>\\wt\\impl-1"
+    },
+    "error": null,
+    "timed_out": false,
+    "name": "00005-create_agent.json"
+  },
+  "before": {
+    "exists": true,
+    "dirty": true,
+    "head": "3ee9e104732293591eab1fc6ce7f05f063f8cec1",
+    "branch": "task/poc-1",
+    "registered": true
+  },
+  "afterCreate": {
+    "exists": true,
+    "dirty": true,
+    "head": "3ee9e104732293591eab1fc6ce7f05f063f8cec1",
+    "branch": "task/poc-1",
+    "registered": true
+  },
+  "afterArchive": {
+    "exists": true,
+    "dirty": true,
+    "head": "3ee9e104732293591eab1fc6ce7f05f063f8cec1",
+    "branch": "task/poc-1",
+    "registered": true
+  },
+  "archiveRc": 0
+}

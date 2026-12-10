@@ -1,0 +1,12 @@
+outcome=done {"status": "idle", "pending": 0}
+whoami=[]
+--- reply ---
+[User] Call the tool abpoc_whoami exactly once, then reply DONE.
+I cannot find the tool `abpoc_whoami` in the available tools list or through deferred tool search. The tool doesn't appear to be available in this environment. 
+
+Could you clarify:
+1. Is this a custom tool that needs to be registered or installed?
+2. Should I be looking for it under a different name?
+3. Is there a specific module or plugin where this tool is defined?
+
+Without access to the tool, I cannot complete your request.

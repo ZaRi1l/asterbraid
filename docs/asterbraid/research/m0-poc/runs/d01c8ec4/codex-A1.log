@@ -1,0 +1,48 @@
+{
+  "get": {
+    "ok": true,
+    "data": {
+      "agentId": "314a896f-2cb7-4644-92f8-0c907c71f20b",
+      "workspaceId": "wks_0c5c275dcd703292",
+      "cwd": "<run>\\wt\\impl-1",
+      "provider": "codex",
+      "metadata": {
+        "abpoc": {
+          "runId": "d01c8ec4",
+          "dispatchId": "98aa6835",
+          "appendNonce": "53F07DC0"
+        }
+      },
+      "labels": {
+        "abpoc_run": "d01c8ec4",
+        "abpoc_dispatch": "98aa6835",
+        "abpoc_hook": "inject",
+        "abpoc_tools": "1"
+      },
+      "currentModeId": "auto"
+    },
+    "error": null,
+    "timed_out": false,
+    "name": "00035-get_agent.json"
+  },
+  "reopen": {
+    "ok": true,
+    "data": {
+      "workspaceId": "wks_0c5c275dcd703292",
+      "cwd": "<run>\\wt\\impl-1"
+    },
+    "error": null,
+    "timed_out": false,
+    "name": "00036-open_workspace.json"
+  },
+  "checks": {
+    "cwdMatches": true,
+    "worktreeListSame": true,
+    "sameWorkspace": true,
+    "noNewPaseoWorktree": true
+  },
+  "paseoWorktrees": {
+    "before": [],
+    "after": []
+  }
+}

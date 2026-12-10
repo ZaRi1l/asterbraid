@@ -1,0 +1,31 @@
+{
+  "install": {
+    "id": "abpoc-aa7b2eb0",
+    "path": "<run>\\plugin",
+    "enabled": true,
+    "status": "running",
+    "installation": {
+      "identity": {
+        "kind": "directory",
+        "path": "<run>\\plugin"
+      }
+    }
+  },
+  "ls": {
+    "id": "abpoc-aa7b2eb0",
+    "path": "<run>\\plugin",
+    "enabled": true,
+    "status": "running",
+    "installation": {
+      "identity": {
+        "kind": "directory",
+        "path": "<run>\\plugin"
+      }
+    }
+  }
+}
+TIME                      STREAM    MESSAGE                                                                         
+2026-12-10T05:53:00.598Z  stdout    [paseo] Loading plugin                                                          
+2026-12-10T05:53:03.335Z  stdout    [paseo] Plugin ready                                                            
+
+ping: {'ok': True, 'data': {'pluginId': 'abpoc', 'runId': 'aa7b2eb0', 'sdk': False}, 'error': None, 'timed_out': False, 'name': '00001-ping.json'}

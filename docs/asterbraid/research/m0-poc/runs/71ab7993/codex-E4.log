@@ -1,0 +1,26 @@
+[
+  {
+    "agentId": "ea8582cc-a364-4bcd-89d2-0626bbbef4ab",
+    "turnId": "codex-turn-b04f1b6d-6bbd-47be-9b72-882684ebeafc-0",
+    "outcome": {
+      "kind": "completed"
+    },
+    "at": "2026-12-10T05:43:27.912Z"
+  },
+  {
+    "agentId": "ea8582cc-a364-4bcd-89d2-0626bbbef4ab",
+    "turnId": "codex-turn-b04f1b6d-6bbd-47be-9b72-882684ebeafc-1",
+    "outcome": {
+      "kind": "completed"
+    },
+    "at": "2026-12-10T05:43:36.093Z"
+  },
+  {
+    "agentId": "ea8582cc-a364-4bcd-89d2-0626bbbef4ab",
+    "turnId": "codex-turn-71083121-ca87-4022-b6a1-ab334ade8d26-0",
+    "outcome": {
+      "kind": "completed"
+    },
+    "at": "2026-12-10T05:45:29.509Z"
+  }
+]

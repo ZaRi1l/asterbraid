@@ -1,0 +1,58 @@
+modes:
+[
+  {
+    "id": "auto",
+    "label": "Default Permissions",
+    "description": "Edit files and run commands with Codex's default approval flow."
+  },
+  {
+    "id": "auto-review",
+    "label": "Auto-review",
+    "description": "Same workspace-write permissions as Default, but eligible `on-request` approvals are routed through the auto-reviewer subagent."
+  },
+  {
+    "id": "full-access",
+    "label": "Full Access",
+    "description": "Edit files, run commands, and access the network without additional prompts."
+  }
+]
+
+inspect:
+{
+  "Id": "a504547b-68ad-4f67-a887-fbf0e0b6522d",
+  "Name": "abpoc M1-codex",
+  "Provider": "codex",
+  "Model": "[route]/claude-haiku-5-5",
+  "Thinking": "none",
+  "Status": "idle",
+  "Archived": false,
+  "ArchivedAt": null,
+  "Mode": "auto",
+  "Cwd": "<run>\\wt\\impl-1",
+  "CreatedAt": "2026-12-10T06:24:32.980Z",
+  "UpdatedAt": "2026-12-10T06:24:34.700Z",
+  "LastUsage": null,
+  "Capabilities": {
+    "Streaming": true,
+    "Persistence": true,
+    "DynamicModes": false,
+    "McpServers": true
+  },
+  "AvailableModes": [
+    {
+      "id": "auto",
+      "label": "Default Permissions"
+    },
+    {
+      "id": "auto-review",
+      "label": "Auto-review"
+    },
+    {
+      "id": "full-access",
+      "label": "Full Access"
+    }
+  ],
+  "PendingPermissions": [],
+  "Worktree": null,
+  "ParentAgentId": null
+}

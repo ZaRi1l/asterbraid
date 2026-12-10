@@ -1,0 +1,327 @@
+[
+ {
+  "name": "서버 빈 포트·테스트 모드",
+  "result": "PASS",
+  "detail": "port=50856 mode=test"
+ },
+ {
+  "name": "[smoke1] 일회용 주소로 로그인 뒤 주소에 토큰이 남지 않음",
+  "result": "PASS",
+  "detail": "http://127.0.0.1:<포트>/"
+ },
+ {
+  "name": "[smoke1] 탭 9개, 순서",
+  "result": "PASS",
+  "detail": "overview,tasks,agents,decisions,git,activity,commands,backlog,models"
+ },
+ {
+  "name": "[smoke1] 탭 overview 열림·라벨·본문",
+  "result": "PASS",
+  "detail": "aria-selected=true label=현황 본문 311자"
+ },
+ {
+  "name": "[smoke1] 탭 tasks 열림·라벨·본문",
+  "result": "PASS",
+  "detail": "aria-selected=true label=작업 본문 271자"
+ },
+ {
+  "name": "[smoke1] 탭 agents 열림·라벨·본문",
+  "result": "PASS",
+  "detail": "aria-selected=true label=에이전트 본문 162자"
+ },
+ {
+  "name": "[smoke1] 탭 decisions 열림·라벨·본문",
+  "result": "PASS",
+  "detail": "aria-selected=true label=승인·결정 본문 1045자"
+ },
+ {
+  "name": "[smoke1] 탭 git 열림·라벨·본문",
+  "result": "PASS",
+  "detail": "aria-selected=true label=통합·지표 본문 234자"
+ },
+ {
+  "name": "[smoke1] 탭 activity 열림·라벨·본문",
+  "result": "PASS",
+  "detail": "aria-selected=true label=활동 본문 677자"
+ },
+ {
+  "name": "[smoke1] 탭 commands 열림·라벨·본문",
+  "result": "PASS",
+  "detail": "aria-selected=true label=명령 본문 824자"
+ },
+ {
+  "name": "[smoke1] 탭 backlog 열림·라벨·본문",
+  "result": "PASS",
+  "detail": "aria-selected=true label=남은 일 본문 100자"
+ },
+ {
+  "name": "[smoke1] 탭 models 열림·라벨·본문",
+  "result": "PASS",
+  "detail": "aria-selected=true label=모델 본문 694자"
+ },
+ {
+  "name": "[smoke1] 숫자 단축키 1 → 현황",
+  "result": "PASS",
+  "detail": ""
+ },
+ {
+  "name": "[smoke1] 에이전트 탭: 미지원 안내 + 실행 소유자(legacy) 표시",
+  "result": "PASS",
+  "detail": "미지원 / 에이전트 실행·도구 호출·토큰·실행 모델은 Claude 런타임 값이라 웹 관제에서 보이지 않는다(미지원). / 실행 소유자 / Claude Co"
+ },
+ {
+  "name": "[smoke1] 모델 탭: 모델 6역할 + effort 미지원(적용 확인 안 됨) 표시",
+  "result": "PASS",
+  "detail": ""
+ },
+ {
+  "name": "[smoke1] 쿠키: HttpOnly, SameSite=Strict, 세션 쿠키(만료 없음)",
+  "result": "PASS",
+  "detail": "name=ab_web_50856 httpOnly=true sameSite=Strict expires=-1"
+ },
+ {
+  "name": "[smoke1] JS가 쿠키를 읽을 수 없음(document.cookie에 없음)",
+  "result": "PASS",
+  "detail": "빈 값"
+ },
+ {
+  "name": "[smoke1] localStorage에 CSRF·쿠키·토큰 없음",
+  "result": "PASS",
+  "detail": "keys=asterbraid-web:50856"
+ },
+ {
+  "name": "[smoke1] 같은 일회용 주소를 다시 열면 거부(403)",
+  "result": "PASS",
+  "detail": "status=403"
+ },
+ {
+  "name": "[smoke1] 쿠키 유지: 다시 열어도 화면이 뜸(로그인 상태)",
+  "result": "PASS",
+  "detail": "AsterBraid · repo 공백"
+ },
+ {
+  "name": "[smoke1] 콘솔 오류 0 (누적)",
+  "result": "PASS",
+  "detail": "errors=0 warnings=0"
+ },
+ {
+  "name": "[smoke2] 승인 T-APR v1(한 번 클릭)",
+  "result": "INFO",
+  "detail": "마지막 결과: sched approve T-APR --version 완료"
+ },
+ {
+  "name": "[smoke2] 수정 요청 1단계: 입력창이 뜸",
+  "result": "INFO",
+  "detail": "1개 입력창"
+ },
+ {
+  "name": "[smoke2] 수정 요청 2단계: 확인 버튼 표시(아직 기록 전)",
+  "result": "INFO",
+  "detail": "1개, result=마지막 결과: sched approve T-APR --version 완료"
+ },
+ {
+  "name": "[smoke2] 수정 요청 보냄 T-REV",
+  "result": "INFO",
+  "detail": "마지막 결과: sched revise T-REV --version 완료"
+ },
+ {
+  "name": "[smoke2] 결정 D1 → B(한 번 클릭)",
+  "result": "INFO",
+  "detail": "마지막 결과: sched decide answer D1 완료"
+ },
+ {
+  "name": "[smoke2] 의견 2단계: 확인 버튼 표시",
+  "result": "INFO",
+  "detail": "의견 남기기"
+ },
+ {
+  "name": "[smoke2] 결정 의견 남김 D2",
+  "result": "INFO",
+  "detail": "마지막 결과: sched decide comment D2 완료"
+ },
+ {
+  "name": "[smoke2] 일시 중지",
+  "result": "INFO",
+  "detail": "마지막 결과: sched pause --reason=웹에서 일시 중지 완료"
+ },
+ {
+  "name": "[smoke2] 일시 중지가 머리말에 보임",
+  "result": "INFO",
+  "detail": "보임"
+ },
+ {
+  "name": "[smoke2] 재개",
+  "result": "INFO",
+  "detail": "마지막 결과: sched resume 완료"
+ },
+ {
+  "name": "[smoke2] 결정 위임 2단계: 고른 뒤 적용 버튼이 나옴",
+  "result": "INFO",
+  "detail": "적용: 자리 비움"
+ },
+ {
+  "name": "[smoke2] 결정 위임 적용(자리 비움)",
+  "result": "INFO",
+  "detail": "마지막 결과: sched decision-policy away 완료"
+ },
+ {
+  "name": "[smoke2] 설계 검토 → 끔",
+  "result": "INFO",
+  "detail": "마지막 결과: sched review-mode off 완료"
+ },
+ {
+  "name": "[smoke2] 조사 한도 +1",
+  "result": "INFO",
+  "detail": "마지막 결과: sched limit research 3 완료"
+ },
+ {
+  "name": "[smoke2] 작업 탭: 펼치기 전에는 행동 버튼 없음",
+  "result": "INFO",
+  "detail": "0개"
+ },
+ {
+  "name": "[smoke2] 작업 T-BLK 펼침: 보류 해제 버튼 표시",
+  "result": "INFO",
+  "detail": "1개"
+ },
+ {
+  "name": "[smoke2] 보류 해제 T-BLK",
+  "result": "INFO",
+  "detail": "마지막 결과: sched unblock T-BLK --reason=웹에서 보류 해제 완료"
+ },
+ {
+  "name": "[smoke2] 작업 T-PRIO 펼침: 우선순위 ▲▼ 버튼",
+  "result": "INFO",
+  "detail": "▲ ▼ ▲ ▼"
+ },
+ {
+  "name": "[smoke2] 우선순위 ▲",
+  "result": "INFO",
+  "detail": "마지막 결과: sched priority T-PRIO 8 완료"
+ },
+ {
+  "name": "[smoke2] 모델 1단계: 선택은 미적용 표시",
+  "result": "INFO",
+  "detail": "미적용 표시됨"
+ },
+ {
+  "name": "[smoke2] 모델 설정 적용",
+  "result": "INFO",
+  "detail": "마지막 결과: 적용 완료 · MD 파일 재확인 성공"
+ },
+ {
+  "name": "[smoke2] Core 기록: T-APR 승인 by web-test",
+  "result": "PASS",
+  "detail": "by=web-test state=READY"
+ },
+ {
+  "name": "[smoke2] Core 기록: T-REV 수정 요청 by web-test, 입력 글 그대로",
+  "result": "PASS",
+  "detail": "{'at': '2026-12-11T02:54:02+09:00', 'on': 1, 'text': '제목을 크게 해 주세요', 'by': 'web-test'}"
+ },
+ {
+  "name": "[smoke2] Core 기록: D1 → B by web-test",
+  "result": "PASS",
+  "detail": "state=ANSWERED choice=B by=web-test"
+ },
+ {
+  "name": "[smoke2] Core 기록: D2 의견 by web-test, 결정은 열린 채",
+  "result": "PASS",
+  "detail": "comments=[{'at': '2026-12-11T02:54:07+09:00', 'by': 'web-test', 'note': '다른 안도 보고 싶다'}] state=OPEN"
+ },
+ {
+  "name": "[smoke2] 안전: 사용자 증명 proof는 일반 승인·결정에 남지 않음(D-27)",
+  "result": "PASS",
+  "detail": "proof=None"
+ },
+ {
+  "name": "[smoke2] 모델 적용이 에이전트 MD를 수정(Git 변경으로 남음)",
+  "result": "PASS",
+  "detail": "git status: ?? .claude/agents/"
+ },
+ {
+  "name": "[smoke2] 에이전트 MD 6개의 model 줄이 economy 프리셋 값과 일치(manager.md는 모델 설정 대상 아님)",
+  "result": "PASS",
+  "detail": "{\"architect\": \"fable\", \"asterbraid-explore\": \"haiku\", \"designer\": \"haiku\", \"implementer\": \"haiku\", \"manager\": \"opus\", \"researcher\": \"haiku\", \"verifier\": \"sonnet\"}"
+ },
+ {
+  "name": "[smoke2] 보류 해제 T-BLK(BLOCKED가 아님)·우선순위 변경 Core 기록",
+  "result": "PASS",
+  "detail": "T-BLK=READY T-PRIO.priority=8"
+ },
+ {
+  "name": "[smoke2] Core 스냅샷: 재개됨, 위임=away, 설계 검토=off, 조사 한도 3",
+  "result": "PASS",
+  "detail": "paused=None policy=away review=off research_limit=3"
+ },
+ {
+  "name": "[smoke2] 콘솔 오류 0 (누적)",
+  "result": "PASS",
+  "detail": "errors=0 warnings=0"
+ },
+ {
+  "name": "[smoke3] 대시보드가 새 탭(/previews/<키>/index.html)으로 열림",
+  "result": "PASS",
+  "detail": "http://127.0.0.1:<포트>/previews/<키>/index.html"
+ },
+ {
+  "name": "[smoke3] 미리보기 문서 열림 + 스크립트 실행됨(title이 api:…로 바뀜)",
+  "result": "PASS",
+  "detail": "title=api:blocked"
+ },
+ {
+  "name": "[smoke3] 샌드박스 문서의 관제 API fetch가 성공(200)하지 못함",
+  "result": "PASS",
+  "detail": "title=api:blocked"
+ },
+ {
+  "name": "[smoke3] 대조: 관제 화면 자신의 /api/session 요청(1건)에는 쿠키가 실림",
+  "result": "PASS",
+  "detail": ""
+ },
+ {
+  "name": "[smoke3] 미리보기 문서가 보낸 /api/session 요청에 쿠키 없음(요청 6건)",
+  "result": "PASS",
+  "detail": "[{\"inPreview\":true,\"url\":\"http://127.0.0.1:<포트>/api/session\",\"nav\":false,\"hasCookie\":false,\"origin\":null,\"fetchSite\":null},{\"inPreview\":true,\"url\":\"http://127.0.0.1:<포트>/api/session\",\"nav\":false,\"hasCookie\":false,\"origin\":null,\"fetchSite\":null},{\"inPreview\":true,\"url\":\"http://127.0.0.1:<포트>/api/session\",\"nav\":false,\"hasCookie\":false,\"origin\":null,\"fetchSite\":null},{\"inPreview\":true,\"url\":\"http://127.0.0.1:<포트>/api/session\",\"nav\":false,\"hasCookie\":false,\"origin\":null,\"fetchSite\":null},{\"inPreview\":true,\"url\":\"http://127.0.0.1:<포트>/api/session\",\"nav\":false,\"hasCookie\":false,\"origin\":null,\"fetchSite\":null},{\"inPreview\":true,\"url\":\"http://127.0.0.1:<포트>/api/session\",\"nav\":false,\"hasCookie\":false,\"origin\":null,\"fetchSite\":null}]"
+ },
+ {
+  "name": "[smoke3] 참고: 미리보기 이동 요청 헤더",
+  "result": "PASS",
+  "detail": "[{\"inPreview\":false,\"url\":\"http://127.0.0.1:<포트>/previews/<키>/index.html\",\"nav\":true,\"hasCookie\":true,\"origin\":null,\"fetchSite\":\"same-origin\"},{\"inPreview\":false,\"url\":\"http://127.0.0.1:<포트>/previews/<키>/T-APR/v1.html\",\"nav\":true,\"hasCookie\":false,\"origin\":null,\"fetchSite\":\"cross-site\"},{\"inPreview\":false,\"url\":\"http://127.0.0.1:<포트>/previews/<키>/T-REV/v1.html\",\"nav\":true,\"hasCookie\":false,\"origin\":null,\"fetchSite\":\"cross-site\"},{\"inPreview\":false,\"url\":\"http://127.0.0.1:<포트>/previews/<키>/T-STALE/v1.html\",\"nav\":true,\"hasCookie\":false,\"origin\":null,\"fetchSite\":\"cross-site\"},{\"inPreview\":false,\"url\":\"http://127.0.0.1:<포트>/previews/<키>/T-STALE/v2.html\",\"nav\":true,\"hasCookie\":false,\"origin\":null,\"fetchSite\":\"cross-site\"},{\"inPreview\":false,\"url\":\"http://127.0.0.1:<포트>/previews/<키>/T-STALE/v2.html\",\"nav\":true,\"hasCookie\":false,\"origin\":null,\"fetchSite\":\"cross-site\"},{\"inPreview\":true,\"url\":\"http://127.0.0.1:<포트>/previews/<키>/T-APR/v1.html\",\"nav\":true,\"hasCookie\":true,\"origin\":null,\"fetchSite\":\"none\"}]"
+ },
+ {
+  "name": "[smoke3] window.opener === null(열어 준 관제 창에 못 닿음)",
+  "result": "PASS",
+  "detail": "null"
+ },
+ {
+  "name": "[smoke3] 콘솔 오류 0 (누적)",
+  "result": "PASS",
+  "detail": "errors=0 warnings=0"
+ },
+ {
+  "name": "화면의 '서버 끄기' → 서버 exit 0",
+  "result": "PASS",
+  "detail": "clicked=\"{\\\"confirm_step_shown\\\":true,\\\"banner\\\":\\\"서버를 껐다. 다시 쓰려면 터미널에서 서버를 다시 띄운다\\\"}\" exit=0"
+ },
+ {
+  "name": "종료 줄: 화면에서 끔",
+  "result": "PASS",
+  "detail": "[web] 자동 종료: 10m00s 뒤 또는 10m00s 동안 요청이 없을 때. 끄려면 Ctrl+C; [web] 종료: 화면에서 끔"
+ },
+ {
+  "name": "남은 서버·임시 저장소 없음",
+  "result": "PASS",
+  "detail": ""
+ },
+ {
+  "name": "서버·Core가 다룬 루트는 임시 저장소뿐(개발 저장소 아님)",
+  "result": "PASS",
+  "detail": "root은 시스템 임시 폴더 아래 'repo 공백'"
+ },
+ {
+  "name": "개발 저장소 .git/claude-auto/state.json mtime",
+  "result": "INFO",
+  "detail": "변경 없음"
+ }
+]

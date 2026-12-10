@@ -4,7 +4,14 @@
 | 항목 | 상태 | 담당 | 비고 |
 |---|---|---|---|
 | V0.1 (M1 → N agy 단독판 → W 웹 관제 → M2~M5 Paseo) | 진행 중 | manager | [계획](design/2026-12-10-1547-M0-PLAN.md), [ADR-0010](../adr/0010-agy-native-first.md) |
-| U-P1~U-P8 (TS 설치, M2 UI 해석, M3 BLOCKED 시 범위, Codex OS 격리, full 재사용·예산, design 슬롯, W 미리보기) | 사용자 답 대기 | 사용자 | 계획 §13 |
+| M1 남은 것: OWN(구현 중) → PUB·EVID → M1-CLOSE | 진행 중 | manager | 통합 완료: IMPORT·EFFORT·HARNESS |
+| N 남은 것: CAPS(OWN 대기) → N-CLOSE | 진행 중 | manager | 통합 완료: HOOKS·OVERLAY |
+| W 남은 것: W-CLOSE(게이트·사용자 문서) | 대기 | manager | 통합 완료: SERVER·UI |
+| M2 Paseo(Claude-only): SCAFFOLD(구현 중) → RUNNER·GITSAFE·TOOLS·DISPATCH·ATTACH → LIVE, M4-SAFETY | 진행 중 | manager | [M2 설계](design/2026-12-10-1714-M2-DESIGN.md), Codex 제외 근거 [M3-CXPERM](research/2026-12-10-1714-M3-CXPERM.md) |
+| D-40 verify timeout_s 240→900 | 사용자 답 대기 | 사용자 | `.claude/` 수정이라 위임 밖 |
+| Q2 추가 devDependency, M2-LIVE 예산 원장 `budget init`(TTY) | 사용자 답 대기 | 사용자 | M2 설계 |
+| `D:\abpoc-m3\abpoc-a66126d2` 잔여 fixture 삭제 | 사용자 | 사용자 | 안전 검사가 삭제 거부 |
+| U-P1~U-P8 (TS 설치, M2 UI 해석, M3 BLOCKED 시 범위, Codex OS 격리, full 재사용·예산, design 슬롯, W 미리보기) | 위임으로 추천안 채택(D-28) | manager | 계획 §13 |
 | agy live 실험 | 사용자 있을 때만 | 사용자 | 계정 정지·OmniRoute 확인 먼저 ([위험 검토](research/2026-12-10-1545-AGY-TOS-RISK.md)) |
 | V0.1 출시, V0.2 계획 승인 | V01-GATE·V02-PLAN 뒤 | 사용자 | D-23 |
 

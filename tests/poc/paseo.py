@@ -128,7 +128,7 @@ def model_tool_calls(items) -> list[dict]:
         if not isinstance(it, dict):
             continue
         detail = it.get("detail") if isinstance(it.get("detail"), dict) else {}
-        inp = detail.get("input")
+        inp = detail.get("input", detail)
         if isinstance(inp, dict) and inp.get("type") == "plain_text":
             continue
         out.append(it)

@@ -174,6 +174,10 @@ class ProviderListingTests(unittest.TestCase):
         shell = {"type": "tool_call", "name": "shell", "status": "completed",
                  "detail": {"input": {"command": "git status"}}}
         self.assertEqual(paseo.model_tool_calls([notice]), [])
+        # observed shape (live run aa7b2eb0): the notice fields are the detail itself, no `input` key
+        observed = {"type": "tool_call", "name": "codex_retry", "status": "completed",
+                    "detail": {"type": "plain_text", "label": "Reconnected", "text": "stream disconnected", "icon": "sparkles"}}
+        self.assertEqual(paseo.model_tool_calls([observed]), [])
         self.assertEqual(paseo.model_tool_calls([notice, shell, "junk"]), [shell])
         self.assertEqual(paseo.model_tool_calls(None), [])
 

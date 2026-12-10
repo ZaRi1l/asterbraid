@@ -14,3 +14,4 @@
 |---|---|---|
 | [requirements/2026-12-10-1117-M0.md](requirements/2026-12-10-1117-M0.md) | 요구 분석 | 진행 중 |
 | [research/2026-12-10-1118-M0-PASEO.md](research/2026-12-10-1118-M0-PASEO.md) | 조사(Paseo 0.20.3·공급자) | 현행 |
+| [research/2026-12-10-1136-M0-ENV.md](research/2026-12-10-1136-M0-ENV.md) | 조사(개발 환경·하네스) | 현행 |

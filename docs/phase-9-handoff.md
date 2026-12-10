@@ -22,6 +22,7 @@ V0.1은 Paseo에서 기존 AsterBraid의 AI Manager 및 7역할/스케줄링/검
 - 원본 라이선스/배포 가능성 확인 전 복사/배포 금지. 사용자 소유 repo라도 라이선스/제3자 의존성 검토. Paseo Apache-2.0(제3자 예외) 확인. upstream 코드 수정/포크 기본 금지.
  
 ## 4. 구현 에이전트용 작업 시작 지시문 (승인 이후 사용)
+먼저 [개발 착수 전 최종 검토](pre-implementation-review.md)를 읽는다. 기존 개발용 AsterBraid를 repo root에 별도 설치/버전 고정하고 제품은 nested template로 분리. 제품 테스트는 독립 Git repo fixture에서 수행한다. 개발용 verify config의 TS/TSX/manifest/role prompt coverage와 실제 Python/TS full suite를 초기부터 검증한다. 원본 회귀의 helpers/타 템플릿 의존성을 M0에서 확인한다.
 대상 repo: ZaRi1l/asterbraid. 원본 repo는 읽기 전용. 먼저 현재 docs 및 ADR을 읽고, git 상태·현재 브랜치·기준 source ref·라이선스·전체 파일 목록·기존 CI/테스트를 확인한다.
 1) Phase 8 M0만 진행한다. 실제 설치 가능 Paseo release와 공식 Claude/Codex/Antigravity CLI 버전, provider capability를 고정하고 최소 fixture를 사용하여 role scoped tool 및 worktree/권한/RPC/agent create-send-recovery를 확인한다. 실제 실행 비용·인증은 사용자가 허용한 범위만.
 2) 발견한 사실, 실행한 명령, 로그의 안전한 요약, 미확인 항목, blocking issue 및 설계와 다른 점을 docs에 기록한다. 실제 실행하지 않은 테스트는 PASS로 쓰지 않는다.

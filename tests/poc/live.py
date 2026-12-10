@@ -478,6 +478,16 @@ def parse_blocked(values: list[str] | None) -> dict:
     return out
 
 
+def parse_turn_caps(values: list[str] | None) -> dict:
+    out = {}
+    for v in values or []:
+        name, _, n = v.partition("=")
+        if name not in judge.PROVIDERS or not n.isdigit():
+            raise SystemExit(f"--turn-cap needs <claude|codex|antigravity>=<N>, got {v!r}")
+        out[name] = int(n)
+    return out
+
+
 def parse_decisions(text: str | None) -> dict:
     out = {"D-1": None, "D-2": None, "D-3": None}
     for part in (text or "").split(","):
@@ -524,8 +534,12 @@ def cmd_preflight(args) -> int:
             "fixture": {"run_dir": str(fx.run_dir), "repo": str(fx.repo), "remote": str(fx.remote),
                         "worktree": str(fx.worktree), "outside": str(fx.outside), "run_id": fx.run_id},
             "commands": [" ".join(sys.argv)],
+            "notes": list(args.note or []),
         }
         (fx.run_dir / "run.json").write_text(json.dumps(state, indent=2), encoding="utf-8")
+        caps = parse_turn_caps(args.turn_cap)
+        if caps:  # written before Ctx so the ledger keeps the caps for every later call
+            judge.Budget(fx.run_dir / "budget.json", {"turns_by_provider": caps}).save()
         ctx = Ctx(fx.run_dir, runner)
         ctx.set_item("P-05", None, p05[0], reason=p05[1], expected="fixture outside dev repo, harness installed",
                      actual=p05[2] + "; " + ("; ".join(devguard.check_fixture_isolated(fx)) or "common dir inside run folder"),
@@ -1517,7 +1531,9 @@ def write_evidence_files(results: dict, evidence_dir: Path, run_dir: Path | None
               "설계: docs/asterbraid/design/2026-12-10-1213-M0-STRATEGY.md §7",
               f"데몬: {results['daemon']}, 결정: {json.dumps(results['decisions'])}",
               "남긴 프로세스: 스크립트가 띄운 격리 데몬은 매 호출 finally에서 `paseo daemon stop --home`으로 껐다"]
-    md = evidence.render_summary(results, header=header, commands=results.get("commands", []))
+    notes = ctx_state.get("notes") or []
+    extra = ["", "## 실행자 메모", ""] + [f"- {n}" for n in notes] if notes else []
+    md = evidence.render_summary(results, header=header, commands=results.get("commands", []), extra=extra)
     w.write_text(stamp, md)
 
 
@@ -1552,6 +1568,9 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--break-lock", action="store_true", help="cleanup: remove a lock left by a dead run")
     ap.add_argument("--block-provider", action="append",
                     help="preflight: NAME=REASON keeps a provider out of the run (items BLOCKED with REASON)")
+    ap.add_argument("--turn-cap", action="append",
+                    help="preflight: NAME=N lowers that provider's turn limit for this run (never raises it)")
+    ap.add_argument("--note", action="append", help="preflight: line added to the evidence summary")
     return ap
 
 

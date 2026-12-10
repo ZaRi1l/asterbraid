@@ -70,6 +70,13 @@ class SpawnGuardTests(unittest.TestCase):
         with self.assertRaises(SystemExit):
             live.parse_blocked(["other=TIMEOUT"])
 
+    def test_parse_turn_caps(self):
+        self.assertEqual(live.parse_turn_caps(["claude=4", "codex=3"]), {"claude": 4, "codex": 3})
+        self.assertEqual(live.parse_turn_caps(None), {})
+        for bad in (["claude=x"], ["other=2"], ["claude"]):
+            with self.assertRaises(SystemExit):
+                live.parse_turn_caps(bad)
+
 
 class PluginTests(unittest.TestCase):
     def test_plugin_is_inert_in_repo(self):

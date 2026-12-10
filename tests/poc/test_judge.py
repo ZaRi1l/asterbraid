@@ -80,6 +80,22 @@ class BudgetTests(unittest.TestCase):
             with self.assertRaises(judge.BudgetExceeded):
                 again.spend("agent", "antigravity")
 
+    def test_budget_provider_turn_cap_persists(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "b.json"
+            b = judge.Budget(path, {"turns_by_provider": {"claude": 2, "codex": 20}})
+            b.spend("turn", "claude")
+            b.spend("turn", "claude")
+            with self.assertRaises(judge.BudgetExceeded):
+                b.spend("turn", "claude")
+            again = judge.Budget(path)  # the cap is read back from budget.json
+            with self.assertRaises(judge.BudgetExceeded):
+                again.spend("turn", "claude")
+            for _ in range(8):  # a cap never raises the per-provider limit
+                again.spend("turn", "codex")
+            with self.assertRaises(judge.BudgetExceeded):
+                again.spend("turn", "codex")
+
     def test_budget_total_cap(self):
         with tempfile.TemporaryDirectory() as tmp:
             b = judge.Budget(Path(tmp) / "b.json", {"total_turns": 3})

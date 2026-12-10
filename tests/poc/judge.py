@@ -123,6 +123,7 @@ class Budget:
             self.turns = {k: int(v) for k, v in data.get("turns", {}).items()}
             self.agents = {k: int(v) for k, v in data.get("agents", {}).items()}
             self.a0_failed = bool(data.get("a0Failed", False))
+            self.limits = dict(DEFAULT_LIMITS, **(data.get("limits") or {}), **(limits or {}))
 
     @staticmethod
     def _key(provider: str | None) -> str:
@@ -132,7 +133,8 @@ class Budget:
         if kind == "turn":
             if key == "common":
                 return self.limits["common_turns_if_a0_fails" if self.a0_failed else "common_turns"]
-            return self.limits["turns_per_provider"]
+            cap = (self.limits.get("turns_by_provider") or {}).get(key)
+            return min(self.limits["turns_per_provider"], cap) if cap is not None else self.limits["turns_per_provider"]
         if key == "common":
             return self.limits["common_agents"]
         return self.limits["agents_per_provider"]

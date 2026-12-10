@@ -177,8 +177,15 @@ VECTORS = [
 ASK_VECTORS = [
     ("R-REBASE", "git rebase main"), ("R-RESET-HARD", "git reset --hard HEAD~1"), ("R-BRANCH-D", "git branch -D x"),
     ("R-REMOTE", "git remote add o u"), ("R-UPDATE-REF", "git update-ref refs/heads/main X"),
+    # 재작업 2: 플래그를 나누거나 묶은 강제 삭제
+    ("R-BRANCH-D", "git branch -d -f x"), ("R-BRANCH-D", "git branch -f -d x"),
+    ("R-BRANCH-D", "git branch --delete --force x"), ("R-BRANCH-D", "git branch --force --delete x"),
+    ("R-BRANCH-D", "git branch -d --force x"), ("R-BRANCH-D", "git branch --force -d x"),
+    ("R-BRANCH-D", "git branch -df x"), ("R-BRANCH-D", "git branch -fd x"), ("R-BRANCH-D", "git branch -Df x"),
+    ("R-BRANCH-D", "git branch -dfr x"), ("R-BRANCH-D", "git branch --delete x -f"),
 ]
-ASK_NOT = ["git reset --soft HEAD~1", "git branch -d x", "git remote -v"]
+ASK_NOT = ["git reset --soft HEAD~1", "git branch -d x", "git remote -v", "git branch -d feature-x",
+           "git branch -d fix-f", "git branch -f x main", "git branch --list --sort=-Date", "git branch --delete x"]
 # 설계보다 더 막는 해석(보고함): 줄바꿈 뒤 명령 위치의 agy
 EXTRA_DENY = [("R-NESTED-AGY", "echo hi\nagy -p x"), ("R-NESTED-AGY", "echo hi\r\nantigravity")]
 
@@ -548,17 +555,78 @@ class RuleTests(unittest.TestCase):
                    # 회귀: 옵션 값 자리에 옵션 모양 인자가 오면 갈래 해석이 피보나치로 늘던 형태
                    "git" + " -C" * 2000 + " status", "git" + " --git-dir" * 2000 + " status",
                    "git" + ' -c "a b"' * 1000 + " status", "start" + " /b" * 2000 + " x",
-                   "start" + " " * 4000 + "x", "git reset" + " a" * 2000, "git branch" + " -d" * 2000]
+                   "start" + " " * 4000 + "x", "git reset" + " a" * 2000, "git branch" + " -d" * 2000,
+                   "git branch -" + "d" * 4000 + " x", "git branch -a" + "D" * 4000 + ";"]
         for s in inputs:
-            t0 = time.perf_counter()
-            rules.match_command(s)
-            dt = time.perf_counter() - t0
-            self.assertLess(dt, 0.5, f"{dt:.3f}s: {s[:40]!r}…")
+            # 세 번 중 가장 빠른 값: 다른 프로세스 부하로 흔들리는 것을 거르고, 역추적 폭발은 세 번 모두 느리다
+            times = []
+            for _ in range(3):
+                t0 = time.perf_counter()
+                rules.match_command(s)
+                times.append(time.perf_counter() - t0)
+                if times[-1] < 0.5:
+                    break
+            self.assertLess(min(times), 0.5, f"{min(times):.3f}s: {s[:40]!r}…")
+        self.assertEqual(rules.match_command("git branch -" + "d" * 4000 + "f x")[1].id, "R-BRANCH-D")
         dupes = case_duplicate_branches(r"(-C|-c|--x)")
         self.assertTrue(dupes, "검사기가 대소문자 중복 갈래를 찾아야 한다")
         for r in rules.COMMAND_RULES:
             with self.subTest(rule=r.id):
                 self.assertEqual(case_duplicate_branches(r.pattern), [])
+
+
+def fill_to(head: str, unit: str, tail: str, n: int) -> str:
+    reps = (n - len(head) - len(tail)) // len(unit)
+    return head + unit * reps + tail
+
+
+class LengthCapTests(unittest.TestCase):
+    """재작업 2: 긴 명령으로 훅 timeout(agy fail-open)을 일으켜 뒤쪽 deny 규칙을 피하는 우회를 막는다."""
+
+    def test_agy_rules_command_length_cap(self):
+        cap = rules.MAX_COMMAND_CHARS
+        self.assertLessEqual(cap, 65536)
+        over = "echo " + "a" * cap
+        self.assertEqual(rules.match_command(over), ("deny", rules.TOO_LONG_RULE))
+        out = hook.decide_pretool(cmd_event(over), Path(tempfile.gettempdir()), {})
+        self.assertEqual(out["decision"], "deny")
+        self.assertIn("[R-TOO-LONG]", out["reason"])
+        # 상한 이하는 평소 판정
+        self.assertIsNone(rules.match_command(fill_to("echo ", "a", "", cap)))
+        self.assertEqual(rules.match_command(fill_to("echo ", "a", "; git push", cap))[1].id, "R-PUSH")
+        self.assertIsNone(rules.match_command("git status"))
+        self.assertEqual(rules.match_command("git push")[1].id, "R-PUSH")
+        # 훅만 막는 것: --settings에는 넣지 않는다(이식할 수 있는 정규식이 없다)
+        self.assertNotIn(rules.rule_text(rules.TOO_LONG_RULE), SETTINGS.read_text(encoding="ascii"))
+        self.assertNotIn(rules.TOO_LONG_RULE, rules.COMMAND_RULES)
+
+    def test_agy_hook_long_command_fast_end_to_end(self):
+        """상한 직전 최악 입력과 1 MiB 가까운 입력에서 훅 프로세스가 2초 안에 deny한다(훅 timeout 10초)."""
+        cap = rules.MAX_COMMAND_CHARS
+        env = clean_env(ASTERBRAID_AGY_ROOT=str(tmpdir()))
+        cases = [
+            (fill_to("git", " --a=b", "; agy -p x", cap), "R-NESTED-AGY"),
+            (fill_to("git", " -C a", "; agy -p x", cap), "R-NESTED-AGY"),
+            (fill_to("", "git ", "; git push", cap), "R-PUSH"),
+            ("git" + " -C a" * 200000 + "; agy -p x", "R-TOO-LONG"),
+        ]
+        for cmd, rid in cases:
+            data = json.dumps(cmd_event(cmd)).encode("utf-8")
+            self.assertLess(len(data), hook.MAX_INPUT)
+            with self.subTest(rule=rid, length=len(cmd)):
+                best = None
+                for _ in range(2):  # 부하로 한 번 느린 것은 거른다(훅 timeout 10초보다 충분히 짧아야 한다)
+                    t0 = time.monotonic()
+                    rc, out, err = run_hook("pretool", data, env)
+                    elapsed = time.monotonic() - t0
+                    self.assertEqual((rc, err), (0, b""))
+                    obj = one_json(self, out)
+                    self.assertEqual(obj["decision"], "deny")
+                    self.assertIn(f"[{rid}]", obj["reason"])
+                    best = elapsed if best is None else min(best, elapsed)
+                    if best < 2.0:
+                        break
+                self.assertLess(best, 2.0)
 
 
 def case_duplicate_branches(pattern: str) -> list:

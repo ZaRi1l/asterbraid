@@ -62,6 +62,16 @@ AGY_NAME = (r"""\s*(&\s*)?["']?("[^"]*[\\/]|'[^']*[\\/]|[^\s;&|"']*[\\/])?"""
             r"""([Aa][Gg][Yy]|[Aa][Nn][Tt][Ii][Gg][Rr][Aa][Vv][Ii][Tt][Yy])(\.[Ee][Xx][Ee]|\.[Cc][Mm][Dd])?["']?""")
 
 
+# 브랜치 강제 삭제(재작업 2): -D를 든 짧은 옵션 묶음, d와 f를 함께 든 묶음(-df·-fd·-dfr), 나뉜 플래그
+# (-d|--delete … -f|--force, 순서 무관). 문자 클래스에서 찾는 글자를 빼 첫 일치 위치가 하나로 정해지게 했고
+# (역추적이 선형), 나뉜 플래그 사이는 200자 이내로 한정해 `-d`가 많은 입력에서 이중 와일드카드가 제곱으로
+# 느려지지 않게 했다. `git branch -d x`는 맞지 않는다.
+BRANCH_FORCE_DELETE = (r"(-[A-CE-Za-z]*D[A-Za-z]*"
+                       r"|-[A-Zabceg-z]*(d[A-Za-eg-z]*f|f[A-Zabce-z]*d)[A-Za-z]*"
+                       r"|(-d|--delete)\s+(.{0,200}\s)?(-f|--force)"
+                       r"|(-f|--force)\s+(.{0,200}\s)?(-d|--delete))")
+
+
 def _git(sub: str) -> str:
     return ".*" + B + GIT + GOPT + sub + E + ".*"
 
@@ -109,8 +119,7 @@ COMMAND_RULES = (
     Rule("R-REBASE", "ask", "command", _git(r"\s+rebase"), "rebase는 사용자 확인을 받는다.", ""),
     Rule("R-RESET-HARD", "ask", "command", _git(r"\s+reset\s+(.*\s)?--hard"),
          "reset --hard는 사용자 확인을 받는다.", ""),
-    Rule("R-BRANCH-D", "ask", "command",
-         _git(r"\s+branch\s+(.*\s)?(-D|-df|-fd|--delete\s+--force|--force\s+--delete)"),
+    Rule("R-BRANCH-D", "ask", "command", _git(r"\s+branch\s+(.*\s)?" + BRANCH_FORCE_DELETE),
          "브랜치 강제 삭제는 사용자 확인을 받는다.", ""),
     Rule("R-REMOTE", "ask", "command", _git(r"\s+remote\s+(add|set-url|remove|rm|rename)"),
          "remote 변경은 사용자 확인을 받는다.", ""),
@@ -165,8 +174,22 @@ def normalize(cmd: str) -> str:
     return _NORM_SPACE.sub(" ", _NORM_DROP.sub("", cmd)).replace("\\", "/")
 
 
+# 명령 길이 상한(재작업 2, 훅만): 이보다 긴 명령은 규칙을 돌리지 않고 deny한다(fail closed).
+# 1 MiB 가까운 명령은 규칙 판정이 훅 timeout(10초)을 넘을 수 있고, agy는 timeout이면 fail-open이라
+# 뒤쪽 deny 규칙을 건너뛸 수 있다. 32768자는 Windows CreateProcess 명령줄 한도(32767자)보다 크고,
+# 이 길이의 최악 입력에서 판정이 0.4초 안팎이다(64 KiB는 0.7초로 훅 시작 시간과 합치면 여유가 작다).
+# `--settings`에는 넣지 않는다: 같은 의미의 정규식(`.{32769,}`)은 RE2 반복 상한(1000)을 넘어 이식할 수 없다.
+MAX_COMMAND_CHARS = 32768
+TOO_LONG_RULE = Rule("R-TOO-LONG", "deny", "command", "^.{%d,}" % (MAX_COMMAND_CHARS + 1),
+                     f"명령이 너무 길다({MAX_COMMAND_CHARS}자 초과). 규칙 판정을 끝까지 할 수 없어 막는다.",
+                     "명령을 나누거나 긴 내용은 파일로 넘긴다.")
+
+
 def match_command(cmd: str):
-    """deny 규칙을 표 순서로, 다음에 ask 규칙. 원문 또는 정규화한 문자열에서 search가 맞으면 일치."""
+    """deny 규칙을 표 순서로, 다음에 ask 규칙. 원문 또는 정규화한 문자열에서 search가 맞으면 일치.
+    MAX_COMMAND_CHARS를 넘는 명령은 판정 없이 R-TOO-LONG deny."""
+    if len(cmd) > MAX_COMMAND_CHARS:
+        return ("deny", TOO_LONG_RULE)
     norm = normalize(cmd)
     for decision in ("deny", "ask"):
         for rule, rx in _COMPILED:

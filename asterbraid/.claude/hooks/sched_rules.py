@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
+import hmac
 import json
 import os
 import re
@@ -174,6 +175,8 @@ def review_mode(st: dict, cfg: dict) -> str:
     mode = st.get("design_review") or cfg["design_review"]
     if mode not in REVIEW_MODES:
         raise Refused(f"design_review는 {REVIEW_MODES} 중 하나다: {mode}")
+    if mode == "off" and enforced(st) and not st.get("design_review"):
+        return "deep"  # M1-OWN §5.4: 호출자 확인 중에는 worktree 사본의 설정 파일만으로 설계 검토를 끄지 못한다
     return mode
 
 
@@ -450,3 +453,127 @@ def marker(task_id: str, pool: str, attempt: int) -> str:
 
 def preview_dir(root: Path) -> Path:
     return state_dir(root) / "previews"
+
+
+# ---------- 실행 소유자·호출자 확인 (M1-OWN, M1-CORE-DESIGN §5) ----------
+
+OWNER_KINDS = ("native-agy", "paseo")
+LEGACY_OWNER = "legacy-claude"
+RUNNING_STATES = ("RESEARCHING", "DESIGNING", "PREVIEWING", "IMPLEMENTING", "MERGING")
+
+
+def enforced(st: dict) -> bool:
+    """새 거부를 켜는 단 하나의 판정. 상태만 본다(설정 파일은 보지 않는다: R-1)."""
+    return st.get("owner") is not None or st.get("caller_check") == "on"
+
+
+def secret_sha256(value: str) -> str:
+    return hashlib.sha256(value.encode("utf-8")).hexdigest()
+
+
+def manager_token_ok(st: dict, value: str) -> bool:
+    want = st.get("manager_token_sha256")
+    return bool(want and value) and hmac.compare_digest(secret_sha256(value), want)
+
+
+def fence(st: dict) -> str | None:
+    owner = st.get("owner")
+    return f"{owner['kind']}:{owner['epoch']}" if owner else None
+
+
+def fence_ok(st: dict, declared: str) -> bool:
+    return declared == (fence(st) or "")
+
+
+def proof_required(call: dict, st: dict) -> bool:
+    """사용자 증명 전용(S) 판정. 모드와 무관하다."""
+    if call.get("cmd") == "owner" and call.get("action") in ("acquire", "release", "token"):
+        return True
+    if call.get("cmd") == "caller-check":
+        return True
+    if call.get("cmd") == "user-session" and call.get("action") == "open":
+        return True
+    d = st.get("decisions", {}).get(call.get("decision") or "")
+    return bool(d and d.get("user_only"))
+
+
+def parse_time(text: str) -> datetime:
+    return datetime.fromisoformat(text)
+
+
+def session_active(st: dict, sid: str, at: str) -> bool:
+    return any(s["id"] == sid and s.get("closed") is None and parse_time(s["expires"]) > parse_time(at)
+               for s in st.get("user_sessions", []))
+
+
+def session_lookup(st: dict, secret: str, at: str) -> str | None:
+    digest = secret_sha256(secret)
+    for s in st.get("user_sessions", []):
+        if hmac.compare_digest(s["sha256"], digest) and s.get("closed") is None \
+                and parse_time(s["expires"]) > parse_time(at):
+            return s["id"]
+    return None
+
+
+def owner_running(st: dict, cfg: dict) -> list:
+    """소유권을 바꾸면 끊길 수 있는 작업: 실행 중인 단계 + 아직 증거를 내지 않은 배정 verifier."""
+    out = []
+    for t in st["tasks"].values():
+        busy = t["state"] in RUNNING_STATES
+        if not busy and t["state"] in ("VERIFYING", "READY_TO_MERGE"):
+            done = {e["verifier"] for e in valid_evidence(t)} | {
+                e["verifier"] for e in t["evidence"] if e["verdict"] == "FAIL" and e["sha"] == t.get("head")}
+            busy = any(v not in done for v in assigned_verifiers(t))
+        if busy:
+            out.append(t["id"])
+    return sorted(out)
+
+
+# 인계 노트(D-25)
+HANDOFF_MAX = 65536
+HANDOFF_KEPT = 20
+HANDOFF_SECTIONS = ("## 핵심 결정", "## 진행", "## 다음 할 일", "## 막힌 점")
+SECRET_PATTERNS = [
+    ("bearer", re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/=\-]{8,}")),
+    ("sk-key", re.compile(r"\bsk-[A-Za-z0-9_\-]{16,}")),
+    ("github-token", re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}")),
+    ("jwt", re.compile(r"\beyJ[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+")),
+    ("url-credential", re.compile(r"://[^/\s:@]+:[^/\s@]+@")),
+    ("aws-access-key", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
+    ("private-key", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----")),
+    ("key-value", re.compile(r"(?i)\b[A-Za-z0-9_.\-]*(?:token|secret|password|passwd|api[_-]?key)[A-Za-z0-9_.\-]*"
+                             r"\s*[:=]\s*['\"]?[^\s'\"]{8,}")),
+    ("opaque", re.compile(r"(?<![A-Za-z0-9_\-])[A-Za-z0-9_\-]{32,}(?![A-Za-z0-9_\-])")),
+]
+HEX_ONLY = re.compile(r"[0-9a-fA-F]+")
+
+
+def secret_match(text: str) -> tuple | None:
+    """(규칙 이름, 줄 번호) — 표 순서로 처음 걸린 규칙. 값은 돌려주지 않는다."""
+    for name, rx in SECRET_PATTERNS:
+        for m in rx.finditer(text):
+            s = m.group(0)
+            if name == "opaque" and (s.lower() == s or s.upper() == s or HEX_ONLY.fullmatch(s)):
+                continue
+            return name, text.count("\n", 0, m.start()) + 1
+    return None
+
+
+def handoff_check(data: bytes) -> None:
+    if len(data) > HANDOFF_MAX:
+        raise Refused(f"인계 노트가 {len(data)}바이트다. 64KiB(65536바이트) 이하로 줄인다")
+    try:
+        if b"\x00" in data:
+            raise ValueError
+        text = data.decode("utf-8")
+    except ValueError:
+        raise Refused("인계 노트는 UTF-8 텍스트여야 한다(NUL 없음)")
+    if text.startswith("﻿"):
+        text = text[1:]
+    lines = {line.rstrip() for line in text.splitlines()}
+    missing = [h for h in HANDOFF_SECTIONS if h not in lines]
+    if missing:
+        raise Refused(f"인계 노트에 필요한 절이 없다: {missing}. '## 핵심 결정', '## 진행', '## 다음 할 일', '## 막힌 점'을 모두 둔다")
+    hit = secret_match(text)
+    if hit:
+        raise Refused(f"인계 노트에 비밀로 보이는 값이 있다(규칙 {hit[0]}, {hit[1]}행). 값을 지우고 다시 쓴다")

@@ -1,12 +1,42 @@
 {
-    "_comment": "Development test suites run by tests/run_all.py. Raise 'stage' as milestones land; a suite whose required_from stage is reached must exist and pass (missing tools -> BLOCKED).",
-    "stage": "M0",
+    "_comment": "Development test suites run by tests/run_all.py. Raise 'stage' as milestones land; a suite whose required_from stage is reached must exist and pass (missing tools -> BLOCKED). tier fast (default) runs in every verify; tier full only with --tier full / ASTERBRAID_TEST_TIER=full (Core merges, stage gate). _measured is information only (the runner does not read it).",
+    "stage": "M2",
     "stage_order": ["M0", "M1", "M2", "M3", "M4", "M5"],
+    "_measured": {"full_s": 3271, "python": "3.13.14", "at": "2026-12-10", "commit": "3619f90", "suites_s": {"python-unittest": 41.6, "legacy": 3008.7, "core": 175.9, "mod": 44.2}, "verify_timeout_s": 4907, "sharding": {"adopted": false, "note": "measure only (D-20); 1 run each, split by test class (45 classes) balanced by test count, sequential legacy 3008.7s", "n4": {"wall_s": 1456.8, "ran": 218, "all_ok": true, "shard_s_max": 1453.7}, "n8": {"wall_s": 754.8, "ran": 218, "all_ok": true, "shard_s_max": 752.1}, "cpus": 14, "at": "2026-12-10"}},
     "suites": [
         {
             "name": "python-unittest",
             "command": ["{python}", "-m", "unittest", "discover", "-s", "tests", "-p", "test*.py"],
             "count_pattern": "^Ran (\\d+) tests? in "
+        },
+        {
+            "name": "legacy",
+            "tier": "full",
+            "required_from": "M1",
+            "command": ["{python}", "tests/legacy_mirror.py", "--set", "legacy", "--expect", "218"],
+            "requires": ["tests/legacy/tests/helpers.py"],
+            "count_pattern": "^Ran (\\d+) tests? in "
+        },
+        {
+            "name": "core",
+            "tier": "full",
+            "required_from": "M1",
+            "command": ["{python}", "tests/legacy_mirror.py", "--set", "core"],
+            "requires": ["tests/core"],
+            "count_pattern": "^Ran (\\d+) tests? in "
+        },
+        {
+            "name": "mod",
+            "tier": "full",
+            "required_from": "M1",
+            "command": ["{python}", "tests/mod_suite.py"],
+            "count_pattern": "Ran (\\d+) tests across"
+        },
+        {
+            "name": "paseo-node-test",
+            "required_from": "M2",
+            "command": ["node", "integrations/paseo/test/run.ts", "{python}"],
+            "count_pattern": "^# tests (\\d+)"
         }
     ]
 }

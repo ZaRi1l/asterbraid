@@ -53,6 +53,29 @@ export function policyFor(models: Models): Policy {
   const match = PRESETS.find(p => sameModels(models, VALUES[p]))
   return { preset: match ?? 'custom', models: { ...models } }
 }
+// 역할별 effort: 에이전트 MD frontmatter의 `effort:` 줄(없으면 null = 공급자 기본값). model_config.py와 같은 규칙·상수.
+export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
+export type Effort = typeof EFFORTS[number]
+export type Efforts = Record<Role, Effort | null>
+export type Support = 'supported' | 'partial' | 'unsupported' | 'unverified'
+export const CLAUDE_EFFORT_SUPPORT: Support = 'unverified' // model_config.py와 같은 값
+export const SUPPORT_LABELS: Record<Support, string> = { supported: '지원', partial: '부분 지원', unsupported: '미지원', unverified: '미지원(적용 확인 안 됨)' }
+export const effortEditable = (s: Support) => s === 'supported'
+export function effortsFromAgentFiles(files: string[]): Efforts {
+  if (files.length !== ROLES.length) throw new Error('에이전트 파일 수 불일치')
+  const efforts = {} as Efforts
+  ROLES.forEach((role, i) => {
+    const front = /^---\r?\n([\s\S]*?)^---[ \t]*\r?(?:\n|$)/m.exec(files[i] ?? '')
+    if (!front || front.index !== 0) throw new Error(fileName(role) + ': frontmatter 없음')
+    const keys = (front[1]!.match(/^effort[ \t]*:/gm) ?? []).length
+    const matches = [...front[1]!.matchAll(/^effort:[ \t]*(low|medium|high|xhigh|max)[ \t]*\r?$/gm)]
+    if (keys === 0) efforts[role] = null
+    else if (keys === 1 && matches.length === 1) efforts[role] = matches[0]![1] as Effort
+    else throw new Error(fileName(role) + ': effort 항목 오류')
+  })
+  return efforts
+}
+
 export function validModels(raw: unknown): raw is Models {
   if (!raw || typeof raw !== 'object') return false
   const models = raw as Partial<Models>

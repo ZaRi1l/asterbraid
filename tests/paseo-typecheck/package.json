@@ -1,0 +1,9 @@
+{
+  "name": "asterbraid-paseo-typecheck",
+  "private": true,
+  "description": "tsc --noEmit for integrations/paseo (separate gate, not a suites.json suite). Path A: typescript only, host and Node types are local declarations in ambient.d.ts. Installed outside the repository by tests/paseo_typecheck.py install.",
+  "license": "UNLICENSED",
+  "devDependencies": {
+    "typescript": "5.9.3"
+  }
+}

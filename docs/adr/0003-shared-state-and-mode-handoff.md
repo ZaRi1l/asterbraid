@@ -1,4 +1,5 @@
 # ADR-0003 — 실행 환경 전환과 공통 상태
+보충됨: 0010-agy-native-first.md (공유 모드에 native-agy 추가)
 날짜: 2026-12-10
 상태: 사용자 방향 승인. 상세 전환/복구 계약 미결.
 관련: [ADR-0001](0001-integration-direction.md), [ADR-0002](0002-standalone-web-scope.md).

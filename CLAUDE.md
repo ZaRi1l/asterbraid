@@ -1,21 +1,24 @@
 # AsterBraid 차세대 (Paseo 연동) — 프로젝트 공통 규칙
 
 기존 AsterBraid(Python Core: 상태·배정·검증·통합)를 보존하면서 Paseo에서 Claude Code·Codex·Antigravity 등을 역할별 서브에이전트로 실행하는 차세대 버전.
-설계 기준: `docs/README.md` → `docs/phase-9-handoff.md` → `docs/phase-8-milestones.md`. 범위 판단은 `docs/adr/0009-paseo-first-mvp.md` 우선.
+설계 기준: `docs/README.md` → `docs/phase-9-handoff.md` → `docs/phase-8-milestones.md`. 범위 판단은 `docs/adr/0010-agy-native-first.md` → `docs/adr/0009-paseo-first-mvp.md` 순서.
 
 @.claude/asterbraid.md
 
 ## 폴더
 - 루트 `.claude/`: **개발용 하네스**(원본 `eb5532f` 고정). 제품 코드가 아니다.
 - `asterbraid/`: 제품 템플릿(원본 template layout 보존, 제품 `asterbraid/.claude/`는 개발용과 별개).
-- `integrations/paseo/`: Paseo 플러그인·bridge.
+- `integrations/agy/`: Antigravity 공식 CLI 단독판(native-agy 모드) 산출물.
+- `integrations/web/`: 웹 관제 UI(dashboard pane과 기능 동등, Python 표준 라이브러리).
+- `integrations/paseo/`: Paseo 플러그인·bridge(후순위).
 - `tests/`: 제품 검증 코드와 개발용 전체 테스트 실행기(`tests/run_all.py`).
 - `docs/`: 설계·개발 기록. AI 기록은 `docs/asterbraid/`.
 - 하위 폴더에 별도 Git 저장소를 만들지 않는다.
 
 ## 현재 단계
 - Phase 8 **M0**(기준 고정·최소 PoC)만 진행한다. M0 독립 검증 후 사용자 확인 전에는 M1 작업을 시작하지 않는다.
-- 독립 Web UI, 공통 Runtime/HTTP host, 직접 실행 어댑터, 고급 fallback 등 V0.2+ 기능은 선제 구현하지 않는다.
+- 순서(ADR-0010): M0 → M1(Core 이식·보강, 호출자 확인) → agy 단독판 → 웹 관제 UI → Paseo.
+- 전체 Web UI(ADR-0002 범위), 공통 Runtime/HTTP host, 직접 실행 어댑터(V0.3), 고급 fallback은 선제 구현하지 않는다. 웹 관제 UI는 pane 기능 동등 범위만.
 
 ## 수정 금지 경로
 - `D:\personal\purharness\harness-templates` (기존 AsterBraid 원본): 읽기 전용. 그 안에서 파일을 바꾸거나 커밋하지 않는다(테스트는 복사본·임시 폴더에서).

@@ -7,7 +7,7 @@ import { createMutex } from "../server/events.ts";
 import { projectKeyOf, updateLedger } from "../server/ledger.ts";
 import type { GitPort, PolicyPort, Runtime } from "../server/events.ts";
 import type { ProjectState } from "../server/bridge.ts";
-import type { AttachInfo, Binding, CoreResult, LiveGate, SdkAgentRef, SdkPort } from "../shared/contracts.ts";
+import type { AttachInfo, Binding, CoreResult, LiveGate, ResultCode, SdkAgentRef, SdkPort } from "../shared/contracts.ts";
 
 export type Call = { fn: string; args: unknown[] };
 
@@ -205,6 +205,13 @@ export function makeFixture(opts: { epoch?: number; withLedger?: boolean } = {})
   const rt: Runtime = {
     p, now: () => new Date((t += 1000)), liveGate: null, sdk: () => sdk, git, policy: fakePolicy(),
     safeText: (s) => s.slice(0, 1000), log: (m) => logs.push(m),
+    // 가짜 변환: RUNNER toToolCode 표(원 문서 §5.2.6)와 같은 규칙만 흉내 낸다.
+    async core(kind, call) {
+      const r = await call(engine as unknown as Parameters<typeof call>[0]);
+      const map: Record<string, ResultCode> = { OK: "OK", REFUSED: "REFUSED", BUSY: "BUSY", NEEDS_USER: "NEEDS_USER", SPAWN_FAILED: "ENVIRONMENT" };
+      const code = map[r.code] ?? (kind === "read" ? "ENVIRONMENT" : "UNKNOWN");
+      return { code, json: r.json, safeMessage: r.safeMessage };
+    },
   };
   return { base, root, commonDir, rt, p, engine, sdk, git, logs, cleanup: () => rmSync(base, { recursive: true, force: true }) };
 }

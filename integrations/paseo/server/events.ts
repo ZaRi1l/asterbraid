@@ -2,7 +2,8 @@
 // Core 상태를 바꾸는 호출은 하지 않는다(I-B1). 이 파일의 함수는 mutex를 잡지 않는다(부르는 쪽이 잡는다).
 import { coreLeft, findTask, isTerminal, transition } from "./binding.ts";
 import { readLedger, updateLedger } from "./ledger.ts";
-import type { Binding, CheckoutSnapshot, DispatchPhase, LiveGate, Role, SdkPort } from "../shared/contracts.ts";
+import type { Binding, CheckoutSnapshot, CoreResult, DispatchPhase, LiveGate, ResultCode, Role, SdkPort } from "../shared/contracts.ts";
+import type { EngineClient } from "./engine-client.ts";
 import type { ProjectState } from "./bridge.ts";
 import type { Fingerprint } from "./gitsafe.ts";
 
@@ -40,6 +41,8 @@ export interface Runtime {
   policy: PolicyPort;
   safeText(s: string): string;
   log(msg: string): void;
+  /** REV2 §R2-A.2 `ctx.core`와 같은 변환(toToolCode·InvalidArg·detached). bridge가 한 곳에서 구현한다. */
+  core(kind: "read" | "mutation", call: (e: EngineClient) => Promise<CoreResult>): Promise<{ code: ResultCode; json: unknown | null; safeMessage: string }>;
 }
 
 export interface Mutex { run<T>(fn: () => Promise<T>): Promise<T>; readonly stats: { runs: number; active: number; maxActive: number }; }

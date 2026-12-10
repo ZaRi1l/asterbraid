@@ -10,7 +10,7 @@
 | M3 Codex 혼합 | 동일 execution boundary로 Codex role 지원, role model config 및 provider policy. | Claude+Codex 실제 mixed E2E, role/permission capability 표, 잘못된 조합 거부. 다른 core scheduler 없음. |
 | M4 Antigravity 혼합 | 공식 agy/ACP 연결 및 role policy, identity, test gate. | Claude/Codex/Antigravity 3자 실제 mixed E2E(AB-031), high-risk/approval/path/parallel tests, failed verify→retry→merge. 안전하게 지원 불가이면 BLOCKED 및 사용자에게 근거 보고. |
 | M5 최소 관제 및 출시 검증 | panel 작업·agent·모델·검증·결정/승인·pause/resume. 기존 Paseo chat/permissions 활용, 민감 RPC 확인 안 되면 trusted CLI. local installation/update, reboot/reload/reconcile, documentation. | Phase 7의 V0.1 gate PASS, baseline 호환, 실제 지원 표/한계 명시, fresh install 및 rollback, 사용자 확인 후 V0.1 release. |
-M0의 작은 실험은 최종 기능 구현이 아니다. M1~M5는 의존 순서이며 independent tests/docs/UI 작업은 계약 고정 후 병렬화 가능. V0.1 제품 파일 배포/변경은 사용자 구현 승인 뒤. 먼저 실제 사용자 환경과 version이 확정되지 않으면 M0 BLOCKED.
+M0 착수 전 [개발용 하네스 분리 및 검증 설정](pre-implementation-review.md)을 적용한다. 원본 전체 suite의 fixture 의존성을 확인하고, 개발용 테스트 runner의 단계별 Python/TS 필수 suite 및 변경 감지 coverage를 검증한다. M0의 작은 실험은 최종 기능 구현이 아니다. M1~M5는 의존 순서이며 independent tests/docs/UI 작업은 계약 고정 후 병렬화 가능. V0.1 제품 파일 배포/변경은 사용자 구현 승인 뒤. 먼저 실제 사용자 환경과 version이 확정되지 않으면 M0 BLOCKED.
 
 ## 2. 이후 릴리스 (장기 승인 방향, 세부 scope 재검토)
 | 버전 | 기능 | 전제 |

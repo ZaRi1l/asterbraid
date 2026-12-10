@@ -140,11 +140,12 @@ class Fixture:
         script = self.fx / "fake_paseo.py"
         script.write_text(FAKE_PASEO.format(scen=str(self.paseo_scen), log=str(self.paseo_log)), encoding="utf-8")
         if os.name == "nt":
-            self.paseo = self.fx / "paseo.cmd"
+            # not named "paseo": tests/poc's spawn guard (active in the default suite) blocks that name
+            self.paseo = self.fx / "fake-paseo.cmd"
             self.paseo.write_text('@echo off\r\n"{}" "{}" %*\r\nexit /b %ERRORLEVEL%\r\n'.format(
                 sys.executable, script), encoding="mbcs")
         else:
-            self.paseo = self.fx / "paseo"
+            self.paseo = self.fx / "fake-paseo"
             self.paseo.write_text('#!/bin/sh\nexec "{}" "{}" "$@"\n'.format(sys.executable, script), encoding="utf-8")
             self.paseo.chmod(0o755)
         self.set_config(GOOD_CFG)
@@ -290,7 +291,7 @@ class TestAttach(HelperCase):
                                     "--label", "asterbraid_attach=" + nonce, "--title", "AsterBraid Manager",
                                     "--no-wait", "--json", ab.MANAGER_PROMPT])
         self.assertEqual(p["env"], [])
-        pz = [s for s in self.spawned if Path(s["argv"][0]).name.lower().startswith("paseo")][0]
+        pz = [s for s in self.spawned if Path(s["argv"][0]).name.lower().startswith("fake-paseo")][0]
         self.assertNotIn(TOKEN, json.dumps(pz["kw"]["env"]))
         self.assertNotIn("shell", pz["kw"])
 

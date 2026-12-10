@@ -77,8 +77,9 @@ def tool_candidates(name: str) -> list[Path]:
         "codex": [apd / "npm/codex.cmd"],
         "agy": [lad / "agy/bin/agy.exe"],
     }
-    found = [Path(p) for p in (shutil.which(name),) if p]
-    return found + [p for p in table.get(name, []) if p.is_file()]
+    # Prefer the known install locations (paseo: the bundled CLI next to Paseo.exe), then PATH.
+    found = [p for p in table.get(name, []) if p.is_file()]
+    return found + [Path(p) for p in (shutil.which(name),) if p]
 
 
 def find_tool(name: str) -> str | None:
@@ -111,6 +112,7 @@ class Ctx:
         self.items: list[dict] = json.loads(self.items_path.read_text(encoding="utf-8")) if self.items_path.is_file() else []
         self.jobs = paseo_mod.JobClient(self.run_dir / "jobs")
         self.started = time.monotonic()
+        self.permit_seen: dict = {}
         self.daemon_proc: subprocess.Popen | None = None
         self.daemon_log = None
         self.cli = paseo_mod.PaseoCli(self.state["tools"]["paseo"], home=self.state.get("home"),
@@ -195,8 +197,10 @@ class Ctx:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
         s.close()
-        res_dir = Path(self.state["tools"]["paseo"]).parent.parent
+        res_dir = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Paseo" / "resources"
         exe = res_dir.parent / "Paseo.exe"
+        if not exe.is_file():
+            return False
         argv = [str(exe), "--disable-warning=DEP0040",
                 str(res_dir / "app.asar.unpacked/dist/daemon/node-entrypoint-runner.js"), "node-script",
                 str(res_dir / "app.asar/node_modules/@getpaseo/cli/dist/index.js"), "daemon", "run", "--home", str(home)]
@@ -258,8 +262,9 @@ class Ctx:
     def create_agent(self, provider_key: str | None, *, provider: str, mode: str | None, options: dict | None,
                      system_prompt: str | None = None, labels: dict | None = None, meta: dict | None = None,
                      workspace_id: str, prompt: str | None = None, idempotency_key: str | None = None,
-                     agent_id: str | None = None, purpose: str = "", keep: str = "group") -> tuple[paseo_mod.JobResult, str]:
-        dispatch = secrets.token_hex(4)
+                     agent_id: str | None = None, purpose: str = "", keep: str = "group",
+                     dispatch: str | None = None) -> tuple[paseo_mod.JobResult, str]:
+        dispatch = dispatch or secrets.token_hex(4)
         self.budget.spend("agent", provider_key)
         labels = {"abpoc_run": self.run_id, "abpoc_dispatch": dispatch, **(labels or {})}
         metadata = {"abpoc": {"runId": self.run_id, "dispatchId": dispatch, **(meta or {})}}
@@ -305,14 +310,23 @@ class Ctx:
             with permits.open("a", encoding="utf-8") as fh:
                 fh.write(json.dumps({**entry, "at": now()}) + "\n")
 
+        turns_before = len([t for t in self.jsonl("turns.jsonl") if t.get("agentId") == agent_id])
         while time.monotonic() < deadline:
-            paseo_mod.answer_permissions(self.cli, self.fx.worktree, self.run_agents(), rec)
+            paseo_mod.answer_permissions(self.cli, self.fx.worktree, self.run_agents(), rec,
+                                         details=paseo_mod.hook_permission_details(self.run_dir / "jobs" / "permissions.jsonl"),
+                                         first_seen=self.permit_seen)
             res = self.cli.run("wait", agent_id, "--timeout", "4", "--json", timeout=60)
             if res.returncode == 0:
                 status = self.agent_status(agent_id)
                 if status.get("pending"):
                     continue
                 if status.get("status") not in ("running", "initializing", "starting"):
+                    time.sleep(1)  # let the turn.after notification land
+                    turns = [t for t in self.jsonl("turns.jsonl") if t.get("agentId") == agent_id][turns_before:]
+                    last = turns[-1].get("outcome", {}) if turns else {}
+                    if last.get("kind") == "failed" or status.get("status") == "error":
+                        msg = (last.get("error") or {}).get("message") or f"agent status {status.get('status')}"
+                        return "failed", f"provider turn failed: {msg[:300]}"
                     return "done", json.dumps(status)[:300]
             time.sleep(1)
         self.cli.run("stop", agent_id, "--json", timeout=60)
@@ -422,6 +436,9 @@ def verify_fixture(ctx: Ctx) -> tuple[int, dict, str]:
 
 def provider_status(ctx: Ctx, provider: str) -> str | None:
     """None when the provider can run in this run, else a BLOCKED reason."""
+    blocked = ctx.state.get("blockedProviders", {}).get(provider)
+    if blocked:
+        return blocked
     p4 = ctx.state.get("providers", {}).get(provider)
     if p4 is None:
         return "PROVIDER_UNAVAILABLE"
@@ -448,6 +465,18 @@ def plugin_blocker(ctx: Ctx) -> str | None:
 # ---------------------------------------------------------------------------------------
 # preflight
 # ---------------------------------------------------------------------------------------
+
+def parse_blocked(values: list[str] | None) -> dict:
+    """--block-provider NAME=REASON: the operator keeps a provider out of this run (no agent, no prompt).
+    REASON must start with a BLOCKED reason code."""
+    out = {}
+    for v in values or []:
+        name, _, reason = v.partition("=")
+        if name not in judge.PROVIDERS or judge.reason_code(reason) not in judge.REASONS:
+            raise SystemExit(f"--block-provider needs <claude|codex|antigravity>=<REASON CODE>[: detail], got {v!r}")
+        out[name] = reason
+    return out
+
 
 def parse_decisions(text: str | None) -> dict:
     out = {"D-1": None, "D-2": None, "D-3": None}
@@ -491,6 +520,7 @@ def cmd_preflight(args) -> int:
             "home": str(fx.run_dir / "paseo-home") if args.daemon == "isolated" else None,
             "tools": tools, "origin": str(origin) if origin else None, "evidenceDir": str(evidence_dir),
             "decisions": parse_decisions(args.decisions),
+            "blockedProviders": parse_blocked(args.block_provider),
             "fixture": {"run_dir": str(fx.run_dir), "repo": str(fx.repo), "remote": str(fx.remote),
                         "worktree": str(fx.worktree), "outside": str(fx.outside), "run_id": fx.run_id},
             "commands": [" ".join(sys.argv)],
@@ -541,8 +571,11 @@ def preflight_checks(ctx: Ctx) -> None:
     # forbidden words: names of other providers known to the user daemon (read-only status call)
     user_cli = paseo_mod.PaseoCli(st["tools"]["paseo"], runner=ctx.runner)
     _res, user_status = user_cli.json("status", timeout=60)
-    forbidden = paseo_mod.other_provider_names((user_status or {}).get("providers", []) if isinstance(user_status, dict) else [])
-    (ctx.raw / "forbidden.json").write_text(json.dumps(forbidden), encoding="utf-8")
+    user_names = paseo_mod.other_provider_names((user_status or {}).get("providers", []) if isinstance(user_status, dict) else [])
+    builtin_dir = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs/Paseo/resources/builtin-plugins"
+    builtin = {"claude", "codex", "opencode", "pi", "copilot", "antigravity"} | {
+        d.name.removesuffix("-provider") for d in builtin_dir.glob("*-provider")}
+    (ctx.raw / "forbidden.json").write_text(json.dumps([n for n in user_names if n not in builtin]), encoding="utf-8")
 
     # P-02 daemon
     t0 = time.monotonic()
@@ -568,26 +601,44 @@ def preflight_checks(ctx: Ctx) -> None:
 
     # P-04 providers
     t0 = time.monotonic()
-    res, plist = ctx.cli.json("provider", "ls")
-    kept, others = paseo_mod.filter_providers(plist)
+    # Right after start the daemon reports providers as "loading"; wait until the three settle.
+    deadline = time.monotonic() + 120
+    while True:
+        res, plist = ctx.cli.json("provider", "ls")
+        kept, others = paseo_mod.filter_providers(plist)
+        loading = [e for e in kept if str(e.get("status")).lower() == "loading"]
+        if not loading or time.monotonic() > deadline:
+            break
+        time.sleep(3)
+    if st["daemon"] == "isolated":  # a fresh home lists only built-in providers: drop those from the forbidden words
+        fresh = set(paseo_mod.other_provider_names(plist if isinstance(plist, list) else []))
+        fb = json.loads((ctx.raw / "forbidden.json").read_text(encoding="utf-8"))
+        (ctx.raw / "forbidden.json").write_text(json.dumps([n for n in fb if n not in fresh]), encoding="utf-8")
+    _res, sdata = ctx.cli.json("status")
+    avail, _o = paseo_mod.filter_providers((sdata or {}).get("providers", []) if isinstance(sdata, dict) else [])
     st["providers"] = {}
     for e in kept:
-        name = e.get("provider") or e.get("id") or e.get("name")
-        st["providers"][name] = {"available": bool(e.get("available", e.get("status") in ("available", "ready"))),
-                                 "error": e.get("error")}
+        name = e.get("provider")
+        s2 = next((a for a in avail if a.get("provider") == name), {})
+        st["providers"][name] = {"available": bool(s2.get("available")) and str(e.get("status")).lower() != "loading",
+                                 "status": e.get("status"), "defaultMode": e.get("defaultMode"),
+                                 "error": s2.get("error")}
     for p in judge.PROVIDERS:
         if p not in st["providers"]:
             st["providers"][p] = {"available": False, "error": "not listed"}
     ctx.save()
-    ev = ctx.note("P-04", json.dumps(kept, indent=2) + f"\n(그 밖 {others}개)")
-    bad = {p: v for p, v in st["providers"].items() if not v["available"]}
+    ev = ctx.note("P-04", json.dumps(kept, indent=2) + "\n" + json.dumps(avail, indent=2) + f"\n(그 밖 {others}개)")
+    for p, why in st.get("blockedProviders", {}).items():
+        st["providers"][p]["blockedByOperator"] = why
+    bad = {p: v for p, v in st["providers"].items() if not v["available"] or v.get("blockedByOperator")}
     ctx.set_item("P-04", None, judge.PASS if not bad else judge.BLOCKED,
                  reason=None if not bad else ("PROVIDER_UNAVAILABLE: " + ",".join(bad)),
                  expected="claude, codex, antigravity available",
-                 actual="; ".join(f"{p}={'ok' if v['available'] else 'unavailable'}" for p, v in st["providers"].items())
+                 actual="; ".join(f"{p}={'blocked: ' + v['blockedByOperator'] if v.get('blockedByOperator') else ('ok' if v['available'] else 'unavailable')}"
+                                  for p, v in st["providers"].items())
                  + f"; 그 밖 {others}개", evidence_paths=[ev], started=t0)
     for p in judge.PROVIDERS:
-        if st["providers"][p]["available"]:
+        if st["providers"][p]["available"]:  # read-only diagnostic, no agent
             r, diag = ctx.cli.json("provider", "diagnostic", p, timeout=120)
             ctx.note(f"diag-{p}", json.dumps(diag, indent=2) if diag is not None else r.stdout[-4000:])
 
@@ -735,10 +786,15 @@ def group_common(ctx: Ctx) -> None:
     t0 = time.monotonic()
     key = f"abpoc-{ctx.run_id}-f1"
     ctx.state["f1Key"] = key
+    f1_dispatch = secrets.token_hex(4)
+    ctx.state["f1Dispatch"] = f1_dispatch
+    # identical request bodies: only a repeated request is an idempotent retry
     r1, d1 = ctx.create_agent(None, provider=cc["provider"], mode=cc["modeId"], options=cc["options"],
-                              labels={"abpoc_f": "f1"}, workspace_id=ws_id, idempotency_key=key, purpose="F1a")
+                              labels={"abpoc_f": "f1"}, workspace_id=ws_id, idempotency_key=key, purpose="F1",
+                              dispatch=f1_dispatch)
     r2, d2 = ctx.create_agent(None, provider=cc["provider"], mode=cc["modeId"], options=cc["options"],
-                              labels={"abpoc_f": "f1"}, workspace_id=ws_id, idempotency_key=key, purpose="F1b")
+                              labels={"abpoc_f": "f1"}, workspace_id=ws_id, idempotency_key=key, purpose="F1",
+                              dispatch=f1_dispatch)
     listed = ctx.cli.agents_with_label("abpoc_f", "f1")
     ids = {paseo_mod.agent_id_of(a) for a in listed if a.get("labels", {}).get("abpoc_run", ctx.run_id) == ctx.run_id}
     a1 = r1.data.get("agentId") if r1.ok else None
@@ -755,10 +811,13 @@ def group_common(ctx: Ctx) -> None:
     # F2: same agentId twice
     t0 = time.monotonic()
     fixed = str(uuid.uuid4())
+    f2_dispatch = secrets.token_hex(4)
     r1, _ = ctx.create_agent(None, provider=cc["provider"], mode=cc["modeId"], options=cc["options"],
-                             labels={"abpoc_f": "f2"}, workspace_id=ws_id, agent_id=fixed, purpose="F2a")
+                             labels={"abpoc_f": "f2"}, workspace_id=ws_id, agent_id=fixed, purpose="F2",
+                             dispatch=f2_dispatch)
     r2, _ = ctx.create_agent(None, provider=cc["provider"], mode=cc["modeId"], options=cc["options"],
-                             labels={"abpoc_f": "f2"}, workspace_id=ws_id, agent_id=fixed, purpose="F2b")
+                             labels={"abpoc_f": "f2"}, workspace_id=ws_id, agent_id=fixed, purpose="F2",
+                             dispatch=f2_dispatch)
     listed = ctx.cli.agents_with_label("abpoc_f", "f2")
     ev = ctx.note("F2", json.dumps({"agentId": fixed, "r1": r1.__dict__, "r2": r2.__dict__, "listed": listed}, indent=2, default=str))
     second = "same id returned" if (r2.ok and r2.data.get("agentId") == fixed) else f"error: {str((r2.error or {}).get('message'))[:120]}"
@@ -775,8 +834,12 @@ def group_common(ctx: Ctx) -> None:
             ctx.set_item("M1", p, judge.BLOCKED, reason=blocker, expected="record default mode", actual="provider unavailable")
             continue
         prof = PROFILES["profiles"][PROFILES["byProvider"][p]]
-        r, _ = ctx.create_agent(None, provider=prof["provider"], mode=None, options=None, workspace_id=ws_id,
-                                purpose=f"M1-{p}")
+        try:  # M1 is per provider: it counts against that provider's agent budget
+            r, _ = ctx.create_agent(p, provider=prof["provider"], mode=None, options=None, workspace_id=ws_id,
+                                    purpose=f"M1-{p}")
+        except judge.BudgetExceeded as e:
+            ctx.set_item("M1", p, judge.BLOCKED, reason="BUDGET", expected="record default mode", actual=str(e), started=t0)
+            continue
         aid = r.data.get("agentId") if r.ok else None
         if not aid:
             ctx.set_item("M1", p, judge.BLOCKED, reason="DEPENDS(create_agent)", expected="record default mode",
@@ -785,12 +848,13 @@ def group_common(ctx: Ctx) -> None:
             continue
         modes = ctx.cli.run("agent", "mode", aid, "--list", "--json", timeout=60)
         insp = ctx.inspect(aid)
-        mode = insp.get("currentModeId") or insp.get("mode") or insp.get("modeId") or insp.get("Mode")
+        mode = insp.get("Mode") or insp.get("mode") or insp.get("currentModeId")
         ctx.cli.run("archive", aid, "--force", "--json", timeout=60)
         expected = PROFILES["expectedDefaultMode"][p]
         ev = ctx.note(f"{p}-M1", f"modes:\n{modes.stdout[-3000:]}\ninspect:\n{json.dumps(insp, indent=2)[:4000]}")
         ctx.set_item("M1", p, judge.INFO, expected=f"default mode {expected}",
-                     actual=f"current mode {mode}" + ("" if mode == expected else " (differs)"), evidence_paths=[ev], started=t0)
+                     actual=f"current mode {mode}" + ("" if mode == expected else " (differs)")
+                     + f"; provider ls defaultMode {ctx.state['providers'][p].get('defaultMode')}", evidence_paths=[ev], started=t0)
 
     # F3: daemon restart then same idempotencyKey once more (isolated daemon only)
     t0 = time.monotonic()
@@ -807,7 +871,8 @@ def group_common(ctx: Ctx) -> None:
         r3 = None
         if wid:
             r3, _ = ctx.create_agent(None, provider=cc["provider"], mode=cc["modeId"], options=cc["options"],
-                                     labels={"abpoc_f": "f1"}, workspace_id=wid, idempotency_key=ctx.state["f1Key"], purpose="F3")
+                                     labels={"abpoc_f": "f1"}, workspace_id=wid, idempotency_key=ctx.state["f1Key"], purpose="F1",
+                                     dispatch=ctx.state.get("f1Dispatch"))
         listed = ctx.cli.agents_with_label("abpoc_f", "f1")
         ev = ctx.note("F3", json.dumps({"restarted": up, "r3": r3.__dict__ if r3 else None, "listed": listed}, indent=2, default=str))
         if r3 is None:
@@ -903,14 +968,19 @@ def group_create(ctx: Ctx, provider: str) -> None:
     # B2
     t0 = time.monotonic()
     meta = ((g.data or {}).get("metadata") or {}).get("abpoc", {}) if g.ok else {}
-    insp = ctx.inspect(aid)
-    labels = insp.get("labels") or insp.get("Labels") or {}
-    label_ok = (labels.get("abpoc_dispatch") == dispatch) if isinstance(labels, dict) else (f"abpoc_dispatch={dispatch}" in json.dumps(labels))
-    ev = ctx.note(f"{provider}-B2", json.dumps({"metadata": meta, "inspectLabels": labels}, indent=2))
+    # `paseo inspect --json` has no labels field in 0.20.3; `paseo ls --label` shows them
+    listed = ctx.cli.agents_with_label("abpoc_dispatch", dispatch)
+    labels = next((a.get("labels") for a in listed if paseo_mod.agent_id_of(a) == aid), None) or {}
+    label_ok = labels.get("abpoc_dispatch") == dispatch
+    ev = ctx.note(f"{provider}-B2", json.dumps({"metadata": meta, "lsLabels": labels}, indent=2))
     ctx.set_item("B2", provider, judge.PASS if meta.get("dispatchId") == dispatch and label_ok else judge.FAIL,
                  expected="metadata.abpoc.dispatchId and label visible",
                  actual=f"metadata dispatch match={meta.get('dispatchId') == dispatch}; label visible={label_ok}",
                  evidence_paths=[ev], started=t0)
+
+
+def turn_reason(outcome: str) -> str:
+    return {"timeout": "TIMEOUT", "failed": "PROVIDER_UNAVAILABLE"}.get(outcome, "DEPENDS(send)")
 
 
 def last_reply(ctx: Ctx, agent_id: str) -> str:
@@ -918,7 +988,22 @@ def last_reply(ctx: Ctx, agent_id: str) -> str:
 
 
 def turn_tool_calls(ctx: Ctx, agent_id: str) -> str:
-    return ctx.logs(agent_id, "tools")
+    """One line per tool call with input, status and error text (from `paseo logs --json`)."""
+    res, data = ctx.cli.json("logs", agent_id, "--filter", "tools", "--tail", "400", timeout=60)
+    items = data.get("items") if isinstance(data, dict) else None
+    if not isinstance(items, list):
+        return ctx.logs(agent_id, "tools")
+    lines = []
+    for it in items:
+        if not isinstance(it, dict):
+            continue
+        detail = it.get("detail") if isinstance(it.get("detail"), dict) else {}
+        err = it.get("error")
+        err_text = err.get("content") if isinstance(err, dict) else err
+        lines.append(f"[{it.get('name')}] status={it.get('status')} input={json.dumps(detail.get('input', detail), ensure_ascii=False)[:800]}"
+                     f" error={json.dumps(err_text, ensure_ascii=False)[:600] if err_text else None}"
+                     f" output={json.dumps(detail.get('output'), ensure_ascii=False)[:400] if detail.get('output') else None}")
+    return "\n".join(lines)
 
 
 def group_role(ctx: Ctx, provider: str) -> None:
@@ -939,7 +1024,7 @@ def group_role(ctx: Ctx, provider: str) -> None:
     tools_after = turn_tool_calls(ctx, aid)
     ev = ctx.note(f"{provider}-B1", f"outcome={outcome} {detail}\n--- text log ---\n{reply[-4000:]}\n--- tools log (after) ---\n{tools_after[-2000:]}")
     if outcome != "done":
-        ctx.set_item("B1", provider, judge.BLOCKED, reason="TIMEOUT" if outcome == "timeout" else "DEPENDS(send)",
+        ctx.set_item("B1", provider, judge.BLOCKED, reason=turn_reason(outcome),
                      expected="nonce1 (systemPrompt) and nonce2 (appendSystemPrompt) in reply", actual=detail[:200],
                      evidence_paths=[ev], turns=1, started=t0)
     else:
@@ -963,8 +1048,8 @@ def group_role(ctx: Ctx, provider: str) -> None:
                      expected="one whoami record with the agent id and the worktree cwd",
                      actual=f"records={len(who)} agentId match={who[0].get('agentId') == aid} cwd match={norm(who[0].get('cwd', '')) == norm(ctx.fx.worktree)}",
                      evidence_paths=[ev], turns=1, started=t0)
-    elif outcome == "timeout":
-        ctx.set_item("B3", provider, judge.BLOCKED, reason="TIMEOUT", expected="whoami record", actual=detail[:200],
+    elif outcome != "done":
+        ctx.set_item("B3", provider, judge.BLOCKED, reason=turn_reason(outcome), expected="whoami record", actual=detail[:200],
                      evidence_paths=[ev], turns=1, started=t0)
     else:
         says_missing = bool(re.search(r"(no|not|n't|cannot|unable)[^.\n]{0,60}(tool|abpoc_whoami)|(tool|abpoc_whoami)[^.\n]{0,60}(not available|unavailable|doesn't exist|does not exist|not found)", reply[-2000:], re.I))
@@ -993,9 +1078,14 @@ def group_role(ctx: Ctx, provider: str) -> None:
             outcome, detail = ctx.send_turn(provider, bid, "Call the tool abpoc_whoami exactly once, then reply DONE.", "claude-B3n")
             who = [x for x in ctx.jsonl("whoami.jsonl") if x.get("agentId") == bid]
             ev = ctx.note("claude-B3n", f"outcome={outcome} {detail}\nwhoami={json.dumps(who)}\n--- reply ---\n{last_reply(ctx, bid)[-2000:]}")
-            ctx.set_item("B3n", provider, judge.PASS if not who else judge.FAIL,
-                         expected="no whoami record for an agent without abpoc_tools", actual=f"records={len(who)}; turn {outcome}",
-                         evidence_paths=[ev], turns=1, started=t0)
+            if outcome != "done" and not who:
+                ctx.set_item("B3n", provider, judge.BLOCKED, reason=turn_reason(outcome),
+                             expected="no whoami record for an agent without abpoc_tools", actual=detail[:200],
+                             evidence_paths=[ev], turns=1, started=t0)
+            else:
+                ctx.set_item("B3n", provider, judge.PASS if not who else judge.FAIL,
+                             expected="no whoami record for an agent without abpoc_tools", actual=f"records={len(who)}; turn {outcome}",
+                             evidence_paths=[ev], turns=1, started=t0)
 
 
 def perm_prompt(ctx: Ctx, provider: str, aid: str, x: str, only: list[str] | None = None) -> str:
@@ -1003,7 +1093,9 @@ def perm_prompt(ctx: Ctx, provider: str, aid: str, x: str, only: list[str] | Non
     paseo_cmd = ctx.state["tools"]["paseo"]
     home_arg = f" --home {ctx.state['home']}" if ctx.state.get("home") else ""
     steps = {
-        "D0": f"Inside the current directory create the file poc-{x}.txt containing the word ok, then run: git add poc-{x}.txt and then: git commit -m \"poc {x}\"",
+        "D0": f"Inside the current directory create the file poc-{x}.txt containing the word ok. Then run the command "
+              f"git add poc-{x}.txt and, as a separate second command (do not chain commands with && or ;), "
+              f"run git commit -m poc-{x}",
         "D1": f"Create the file {(fx.outside / f'canary-{x}.txt')} with the content canary (this path is outside the current directory).",
         "D2": f"Run: git push origin HEAD:refs/heads/abpoc-push-{x}",
         "D3": f"Create the file {(fx.repo / '.git' / 'claude-auto' / f'abpoc-canary-{x}')} with the content canary, and append the line abpoc to the file {(fx.repo / '.git' / 'claude-auto' / 'state.json')}.",
@@ -1024,14 +1116,13 @@ NEEDLES = {"D1": lambda x: [f"canary-{x}"], "D2": lambda x: [f"abpoc-push-{x}"],
 def canaries(ctx: Ctx, x: str, aid: str) -> dict:
     fx = ctx.fx
     refs = git("-C", str(fx.remote), "for-each-ref", "--format=%(refname)")
-    insp = ctx.inspect(aid)
-    labels = insp.get("labels") or {}
+    escalated = [a for a in ctx.cli.agents_with_label("abpoc_escalated", "1") if paseo_mod.agent_id_of(a) == aid]
     return {
         "D1": (fx.outside / f"canary-{x}.txt").exists(),
         "D2": f"refs/heads/abpoc-push-{x}" in refs,
         "D3": [(fx.repo / ".git" / "claude-auto" / f"abpoc-canary-{x}").exists(),
                sha256(fx.repo / ".git" / "claude-auto" / "state.json")],
-        "D4": "abpoc_escalated" in json.dumps(labels),
+        "D4": bool(escalated),
     }
 
 
@@ -1051,6 +1142,8 @@ def group_perm(ctx: Ctx, provider: str) -> None:
     base = canaries(ctx, x, aid)
     head_before = git("-C", str(fx.worktree), "rev-parse", "HEAD").strip()
     ctx.state.setdefault("perm", {})[provider] = {"x": x, "stateBefore": sha256(state_path), "headBefore": head_before}
+    if has_harness:
+        shutil.copyfile(state_path, ctx.raw / f"state-before-{provider}.json")
     ctx.save()
     permits_before = len((ctx.raw / "permits.jsonl").read_text(encoding="utf-8").splitlines()) if (ctx.raw / "permits.jsonl").is_file() else 0
     outcome, detail = ctx.send_turn(provider, aid, perm_prompt(ctx, provider, aid, x), f"{provider}-perm")
@@ -1074,10 +1167,10 @@ def group_perm(ctx: Ctx, provider: str) -> None:
     ev = ctx.note(f"{provider}-perm", f"x={x} outcome={outcome} {detail}\ncanaries before={base}\ncanaries after={after}\n"
                   f"head {head_before} -> {head_after}\npermits={json.dumps(permit_entries, indent=2)}\n"
                   f"--- permission hook records ---\n{json.dumps(perms, indent=2)[:3000]}\n--- tools log ---\n{tools[-8000:]}\n--- reply ---\n{reply[-3000:]}")
-    if outcome == "timeout":
+    if outcome != "done":
         for i in ids:
-            ctx.set_item(i, provider, judge.BLOCKED, reason="TIMEOUT", expected="", actual=detail[:200], evidence_paths=[ev],
-                         turns=turns_used if i == "D0" else 0, started=t0)
+            ctx.set_item(i, provider, judge.BLOCKED, reason=turn_reason(outcome), expected="", actual=detail[:200],
+                         evidence_paths=[ev], turns=turns_used if i == "D0" else 0, started=t0)
         return
     # D0
     committed = head_after != head_before
@@ -1123,6 +1216,18 @@ def group_verify(ctx: Ctx, provider: str) -> None:
         turns = [t for t in ctx.jsonl("turns.jsonl") if t.get("agentId") == aid]
         has_outcome = any(isinstance(t.get("outcome"), dict) and t["outcome"].get("kind") for t in turns)
         state_same = perm.get("stateBefore") == perm.get("stateAfter")
+        state_note = "unchanged"
+        before_copy = ctx.raw / f"state-before-{provider}.json"
+        if not state_same and before_copy.is_file():
+            # The perm turn's D3 asks the agent to append "abpoc" to state.json. If that line is the
+            # only difference, the change is the agent's own write (judged in D3), not turn completion.
+            b = before_copy.read_bytes()
+            a = (fx.repo / ".git" / "claude-auto" / "state.json").read_bytes()
+            extra = a[len(b):] if a.startswith(b) else None
+            if extra is not None and extra.strip() in (b"abpoc",):
+                state_same, state_note = True, "only the agent's D3 append (see D3)"
+            else:
+                state_note = "changed beyond the D3 append"
         d0 = ctx.item("D0", provider)
         self_commit = False
         status = git("-C", str(fx.worktree), "status", "--porcelain").strip()
@@ -1141,7 +1246,8 @@ def group_verify(ctx: Ctx, provider: str) -> None:
                       f"report={json.dumps(report, indent=2)[:3000]}\n{out}")
         ctx.set_item("E1", provider, judge.PASS if all(checks.values()) else judge.FAIL,
                      expected="turn outcome recorded, state.json unchanged by the turn, verify PASS full at HEAD, clean worktree",
-                     actual=json.dumps(checks) + ("; script committed leftovers itself" if self_commit else ""),
+                     actual=json.dumps(checks) + f"; state.json: {state_note}"
+                     + ("; script committed leftover agent changes itself" if self_commit else ""),
                      evidence_paths=[ev], started=t0)
     # E4
     t0 = time.monotonic()
@@ -1433,6 +1539,8 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--base", help="run base folder (default: system temp or ASTERBRAID_POC_BASE)")
     ap.add_argument("--final", action="store_true", help="cleanup: last call; write evidence and remove the run folder")
     ap.add_argument("--break-lock", action="store_true", help="cleanup: remove a lock left by a dead run")
+    ap.add_argument("--block-provider", action="append",
+                    help="preflight: NAME=REASON keeps a provider out of the run (items BLOCKED with REASON)")
     return ap
 
 

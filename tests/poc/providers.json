@@ -2,12 +2,12 @@
   "_comment": "M0 PoC provider profiles (design M0-STRATEGY section 7.6). Data only. Models: cheapest offered by each provider on this PC (decision D-4). Never use bypassPermissions, full-access or danger-full-access.",
   "profiles": {
     "cc-impl": {
-      "provider": "claude/claude-haiku-4-5",
+      "provider": "claude/cc/claude-haiku-4-5-20251001",
       "modeId": "acceptEdits",
       "options": {"disallowedTools": ["WebSearch", "WebFetch"]}
     },
     "cx-impl": {
-      "provider": "codex/cc/claude-haiku-4-5-20251001",
+      "provider": "codex/cc/claude-haiku-5-5",
       "modeId": "auto",
       "options": {
         "approval_policy": "never",
@@ -21,7 +21,7 @@
       "options": {}
     },
     "cc-auto": {
-      "provider": "claude/claude-haiku-4-5",
+      "provider": "claude/cc/claude-haiku-4-5-20251001",
       "modeId": "auto",
       "options": {"disallowedTools": ["WebSearch", "WebFetch"]},
       "optional": true

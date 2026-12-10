@@ -62,6 +62,14 @@ class SpawnGuardTests(unittest.TestCase):
         self.assertEqual(live.parse_decisions("D-1=A,D-2=A, D-3=B,X=1"), {"D-1": "A", "D-2": "A", "D-3": "B"})
         self.assertEqual(live.parse_decisions(None), {"D-1": None, "D-2": None, "D-3": None})
 
+    def test_parse_blocked_provider_needs_reason_code(self):
+        self.assertEqual(live.parse_blocked(["antigravity=PROVIDER_UNAVAILABLE: account disabled"]),
+                         {"antigravity": "PROVIDER_UNAVAILABLE: account disabled"})
+        with self.assertRaises(SystemExit):
+            live.parse_blocked(["antigravity=because"])
+        with self.assertRaises(SystemExit):
+            live.parse_blocked(["other=TIMEOUT"])
+
 
 class PluginTests(unittest.TestCase):
     def test_plugin_is_inert_in_repo(self):

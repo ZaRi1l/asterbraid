@@ -95,12 +95,28 @@ export default function contribute(server: PluginServerContext) {
   server.addHook("agent.permission.before", async ({ agent, request }, context) => {
     capture(context);
     if (!isRunAgent(agent.metadata)) return;
-    const r = request as { id?: unknown };
+    const r = request as any;
+    const input = (r && typeof r.input === "object" && r.input) || {};
+    const detail = (r && typeof r.detail === "object" && r.detail) || {};
+    const pick = (...values: unknown[]) => {
+      const v = values.find((x) => typeof x === "string");
+      return typeof v === "string" ? v.slice(0, 2000) : null;
+    };
     await record("permissions.jsonl", {
       agentId: agent.id,
       phase: "before",
-      requestId: typeof r.id === "string" ? r.id : null,
+      requestId: typeof r?.id === "string" ? r.id : null,
       summary: JSON.stringify(request).slice(0, 500),
+      // The CLI shows no request input (permit ls / inspect); the approver reads these fields.
+      request: {
+        id: typeof r?.id === "string" ? r.id : null,
+        name: pick(r?.name),
+        kind: pick(r?.kind),
+        description: pick(r?.description),
+        command: pick(input.command, detail.command),
+        filePath: pick(input.file_path, input.filePath, input.path, detail.filePath),
+        cwd: pick(input.cwd, input.workdir, detail.cwd),
+      },
     });
   });
 

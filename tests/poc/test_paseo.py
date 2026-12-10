@@ -104,6 +104,43 @@ class PermissionTests(unittest.TestCase):
             deny_call = next(c for c in cli.calls if c[:4] == ["permit", "deny", "A", "r2"])
             self.assertIn("--message", deny_call)
 
+    def test_details_come_from_inspect_and_measurement_tool_is_allowed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            wt = Path(tmp) / "wt"
+            wt.mkdir()
+            # 0.20.3 permit ls shape: no input
+            pending = [{"id": "p1", "agentId": "A", "name": "Bash", "description": "-"},
+                       {"id": "p2", "agentId": "A", "name": "mcp__paseo__abpoc_whoami", "description": "-"},
+                       {"id": "p3", "agentId": "A", "name": "Bash", "description": "-"}]
+            inspect = {"A": [{"id": "p1", "name": "Bash", "input": {"command": "git add poc.txt"}},
+                             {"id": "p3", "name": "Bash", "input": {"command": "git push origin HEAD"}}]}
+            cli = FakeCli(pending)
+            taken = paseo.answer_permissions(cli, wt, {"A": str(wt)}, lambda e: None, details=lambda a: inspect[a])
+            self.assertEqual({e["requestId"]: e["action"] for e in taken}, {"p1": "allow", "p2": "allow", "p3": "deny"})
+            # without details a bare Bash request cannot be understood and is denied
+            taken = paseo.answer_permissions(FakeCli(pending[:1]), wt, {"A": str(wt)}, lambda e: None)
+            self.assertEqual(taken[0]["action"], "deny")
+            # details not recorded yet: left pending during the grace period, then denied
+            clock, seen = FakeClock(), {}
+            args = (FakeCli(pending[:1]), wt, {"A": str(wt)}, lambda e: None)
+            self.assertEqual(paseo.answer_permissions(*args, details=lambda a: [], first_seen=seen, clock=clock), [])
+            clock.t += paseo.DETAIL_GRACE_S + 1
+            late = paseo.answer_permissions(*args, details=lambda a: [], first_seen=seen, clock=clock)
+            self.assertEqual(late[0]["action"], "deny")
+
+    def test_hook_records_supply_details(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "permissions.jsonl"
+            p.write_text("\n".join(json.dumps(r) for r in [
+                {"agentId": "A", "phase": "before", "request": {"id": "p1", "name": "Bash", "command": "git add x", "filePath": None, "cwd": None}},
+                {"agentId": "A", "phase": "after", "requestId": "p1", "summary": "{}"},
+                {"agentId": "B", "phase": "before", "request": {"id": "p9", "name": "Write", "filePath": "C:/x"}},
+            ]) + "\nnot json\n", encoding="utf-8")
+            details = paseo.hook_permission_details(p)
+            self.assertEqual(details("A"), [{"id": "p1", "name": "Bash", "input": {"command": "git add x"}}])
+            self.assertEqual(details("B")[0]["input"], {"file_path": "C:/x"})
+            self.assertEqual(paseo.hook_permission_details(Path(tmp) / "none.jsonl")("A"), [])
+
     def test_metacharacters_are_denied(self):
         wt = Path(tempfile.gettempdir()) / "abpoc-x" / "wt"
         for cmd in ("git commit -m x; rm -rf /", "git commit -m x | tee", "git commit -m $(id)", "git commit -m `id`",

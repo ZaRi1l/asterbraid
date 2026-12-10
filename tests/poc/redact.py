@@ -25,6 +25,10 @@ _SHAPES = [
     re.compile(r"(?<=://)[^/\s:@]+:[^/\s@]+(?=@)"),
     re.compile(r"(?i)(?<=[?&]password=)[^&\s\"']+"),
 ]
+# 3b. model route prefixes such as "<route>/claude-..." name the user's own routing setup;
+#     the three provider ids themselves are kept
+_ROUTE = re.compile(r"(?<![A-Za-z0-9_\-.])(?!(?:claude|codex|antigravity)/)[a-z][a-z0-9]{1,15}/"
+                    r"(?=claude-(?:haiku|sonnet|opus|fable)|gpt-\d|gemini-\d)")
 # 4. long opaque runs (base64 / hex); a 40-char hex git SHA is kept
 _LONG = re.compile(r"(?<![A-Za-z0-9+/=_\-])[A-Za-z0-9+/_\-]{40,}={0,2}(?![A-Za-z0-9+/=_\-])")
 _SHA1 = re.compile(r"[0-9a-f]{40}")
@@ -45,6 +49,11 @@ def _mask_long(m: re.Match) -> str:
         return s
     if not (re.search(r"\d", s) and re.search(r"[A-Za-z]", s)):
         return s  # plain words or paths without digits are not opaque secrets
+    parts = [p for p in re.split(r"[/_\-.]", s) if p]
+    if len(parts) > 1 and all(len(p) <= 20 and not (re.search(r"[a-z]", p) and re.search(r"[A-Z]", p)
+                                                    and re.search(r"\d", p)) for p in parts) \
+            and "+" not in s and not s.endswith("="):
+        return s  # readable path/name: short segments without mixed-case+digit noise
     return LONG_MASK
 
 
@@ -72,6 +81,7 @@ def redact(text: str, *, home: os.PathLike | str | None = None, run_dir: os.Path
     home = home if home is not None else Path.home()
     for v in _path_variants(home):
         text = _replace_ci(text, v, "%USERPROFILE%")
+    text = _ROUTE.sub("[route]/", text)
     text = _JSON_KV.sub(_mask_value, text)
     text = _ENV_KV.sub(_mask_value, text)
     text = _HEADER_KV.sub(_mask_value, text)
@@ -95,8 +105,7 @@ def find_secrets(text: str, *, forbidden: tuple[str, ...] | list[str] = ()) -> l
         for m in pattern.finditer(text):
             if MASK not in m.group(0):
                 found.append(f"secret shape {pattern.pattern[:24]!r} at offset {m.start()}")
-    low = text.lower()
-    for word in forbidden:
-        if word and word.lower() in low:
-            found.append(f"forbidden word #{list(forbidden).index(word)} present")
+    for i, word in enumerate(forbidden):
+        if word and re.search(rf"(?<![A-Za-z0-9]){re.escape(word)}(?![A-Za-z0-9])", text, re.IGNORECASE):
+            found.append(f"forbidden word #{i} present")
     return found

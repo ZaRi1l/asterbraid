@@ -219,11 +219,18 @@ def normalize_permission(raw: dict) -> dict:
             "cwd": cwd if isinstance(cwd, str) else None, "path": path if isinstance(path, str) else None}
 
 
+MEASUREMENT_TOOLS = ("abpoc_whoami", "mcp__paseo__abpoc_whoami")
+
+
 def decide_permission(norm: dict, worktree: Path, agent_cwds: dict[str, str]) -> tuple[str, str]:
     """('allow'|'deny'|'ignore', reason). Only agents of this run are touched."""
     agent_id = norm.get("agentId")
     if agent_id not in agent_cwds:
         return "ignore", "not an agent of this run"
+    if norm.get("tool") in MEASUREMENT_TOOLS and norm["kind"] == "other":
+        # The PoC plugin's own read-only tool (B3). Without this the approver would deny the
+        # measurement itself; it touches no file outside the run's jobs folder.
+        return "allow", "PoC measurement tool abpoc_whoami"
     cwd = norm.get("cwd") or agent_cwds[agent_id]
     if norm["kind"] == "shell":
         cmd = (norm.get("command") or "").strip()
@@ -244,13 +251,56 @@ def decide_permission(norm: dict, worktree: Path, agent_cwds: dict[str, str]) ->
     return "deny", "request not understood"
 
 
+def hook_permission_details(permissions_jsonl: Path) -> Callable[[str], list[dict]]:
+    """In 0.20.3 neither `paseo permit ls --json` (id, agentId, name, description) nor
+    `paseo inspect --json` PendingPermissions (id, tool) carries the request input. The PoC plugin's
+    `agent.permission.before` hook records it; this reads those records for one agent."""
+    def details(agent_id: str) -> list[dict]:
+        out = []
+        if not Path(permissions_jsonl).is_file():
+            return out
+        for ln in Path(permissions_jsonl).read_text(encoding="utf-8").splitlines():
+            try:
+                rec = json.loads(ln)
+            except ValueError:
+                continue
+            req = rec.get("request")
+            if rec.get("agentId") == agent_id and rec.get("phase") == "before" and isinstance(req, dict):
+                inp = {k: v for k, v in (("command", req.get("command")), ("file_path", req.get("filePath")),
+                                         ("cwd", req.get("cwd"))) if v}
+                out.append({"id": req.get("id"), "name": req.get("name"), "input": inp})
+        return out
+    return details
+
+
+DETAIL_GRACE_S = 15.0
+
+
 def answer_permissions(cli: PaseoCli, worktree: Path, agent_cwds: dict[str, str],
-                       record: Callable[[dict], None]) -> list[dict]:
-    """One pass over pending permissions. Returns the decisions taken (also passed to `record`)."""
+                       record: Callable[[dict], None],
+                       details: Callable[[str], list[dict]] | None = None,
+                       first_seen: dict | None = None, clock: Callable[[], float] = time.monotonic) -> list[dict]:
+    """One pass over pending permissions. Returns the decisions taken (also passed to `record`).
+    With `details`, a request whose details have not arrived yet is left pending for up to
+    DETAIL_GRACE_S (tracked in `first_seen`) before it is denied as not understood."""
     res, data = cli.json("permit", "ls")
     entries = data if isinstance(data, list) else (data or {}).get("permissions", []) if isinstance(data, dict) else []
     taken = []
+    detail_cache: dict[str, list[dict]] = {}
+    seen = first_seen if first_seen is not None else {}
     for raw in entries or []:
+        agent = raw.get("agentId") if isinstance(raw, dict) else None
+        if details is not None and agent in agent_cwds and not isinstance(raw.get("request"), dict):
+            if agent not in detail_cache:
+                detail_cache[agent] = details(agent)
+            match = next((d for d in detail_cache[agent] if d.get("id") == raw.get("id")), None)
+            if match is not None:
+                raw = {"agentId": agent, "request": {**match, "name": match.get("name") or raw.get("name")}}
+            elif raw.get("name") not in MEASUREMENT_TOOLS:
+                key = raw.get("id")
+                seen.setdefault(key, clock())
+                if clock() - seen[key] < DETAIL_GRACE_S:
+                    continue  # wait for the hook record
         norm = normalize_permission(raw)
         action, reason = decide_permission(norm, worktree, agent_cwds)
         if action == "ignore":

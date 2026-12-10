@@ -39,6 +39,26 @@ class RedactTests(unittest.TestCase):
         self.assertIn('"count": 3', out)
         self.assertEqual(find_secrets(out), [])
 
+    def test_model_route_prefix_is_masked(self):
+        out = redact("Use prefix (ex: abc/claude-haiku-4-5 or xyz9/claude-haiku-4-5); model codex/rt/claude-haiku-4-5-1; "
+                     "keep claude/claude-haiku-4-5 and C:/x/.git/claude-auto/state.json and hooks/claude-verify.py",
+                     home="C:/nowhere")
+        self.assertNotIn("abc/", out)
+        self.assertNotIn("xyz9/", out)
+        self.assertNotIn("/rt/", out)
+        self.assertIn("codex/[route]/claude-haiku-4-5-1", out)
+        self.assertIn("claude/claude-haiku-4-5", out)
+        self.assertIn(".git/claude-auto/state.json", out)
+        self.assertIn("hooks/claude-verify.py", out)
+
+    def test_readable_paths_are_kept_but_slashed_base64_is_masked(self):
+        paths = ["docs/asterbraid/design/2026-12-10-1213-M0-STRATEGY.md",
+                 "D:/personal/asterbraid/.claude/worktrees/agent-ae55a9d93ed826bfb/x"]
+        for p in paths:
+            self.assertEqual(redact(f"see {p}", home="C:/nowhere"), f"see {p}")
+        b64 = "Qm9vT3/Zx8kLpW2a/Rt5UvYq9eHj+Mn4Bc7DfGh1JkLo=="
+        self.assertNotIn(b64, redact(f"blob {b64}", home="C:/nowhere"))
+
     def test_run_dir_becomes_placeholder(self):
         out = redact(r"cwd C:\Temp\abpoc-12345678\wt\impl-1", home="C:/nowhere", run_dir=r"C:\Temp\abpoc-12345678")
         self.assertEqual(out, r"cwd <run>\wt\impl-1")
@@ -48,6 +68,7 @@ class RedactTests(unittest.TestCase):
         self.assertTrue(hits)
         self.assertFalse(any(TOKEN in h for h in hits))
         self.assertTrue(find_secrets("uses MyCustomRoute provider", forbidden=["mycustomroute"]))
+        self.assertEqual(find_secrets("API Error: pipeline", forbidden=["pi"]), [])  # whole words only
 
 
 class EvidenceScanTests(unittest.TestCase):

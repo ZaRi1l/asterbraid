@@ -1,0 +1,42 @@
+{
+  "case": "a-dirty",
+  "workspace": "wks_0c5c275dcd703292",
+  "archiveRc": 0,
+  "archiveOut": "{\n  \"workspaceId\": \"wks_0c5c275dcd703292\",\n  \"status\": \"archived\",\n  \"archivedAt\": \"2026-12-10T06:23:56.670Z\",\n  \"removedDirectory\": false\n}\n",
+  "before": {
+    "exists": true,
+    "dirty": true,
+    "head": "3ee9e104732293591eab1fc6ce7f05f063f8cec1",
+    "branch": "task/poc-1",
+    "registered": true
+  },
+  "after": {
+    "exists": true,
+    "dirty": true,
+    "head": "3ee9e104732293591eab1fc6ce7f05f063f8cec1",
+    "branch": "task/poc-1",
+    "registered": true
+  },
+  "recreated": false
+}
+{
+  "case": "b-clean",
+  "workspace": "wks_0c5c275dcd703292",
+  "archiveRc": 0,
+  "archiveOut": "{\n  \"workspaceId\": \"wks_0c5c275dcd703292\",\n  \"status\": \"archived\",\n  \"archivedAt\": \"2026-12-10T06:24:05.909Z\",\n  \"removedDirectory\": false\n}\n",
+  "before": {
+    "exists": true,
+    "dirty": false,
+    "head": "3ee9e104732293591eab1fc6ce7f05f063f8cec1",
+    "branch": "task/poc-1",
+    "registered": true
+  },
+  "after": {
+    "exists": true,
+    "dirty": false,
+    "head": "3ee9e104732293591eab1fc6ce7f05f063f8cec1",
+    "branch": "task/poc-1",
+    "registered": true
+  },
+  "recreated": false
+}

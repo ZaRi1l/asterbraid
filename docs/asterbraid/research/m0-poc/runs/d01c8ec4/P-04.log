@@ -1,0 +1,44 @@
+[
+  {
+    "provider": "claude",
+    "label": "Claude",
+    "status": "available",
+    "enabled": "Enabled",
+    "defaultMode": "auto",
+    "modes": "Plan Mode, Always Ask, Accept File Edits, Auto mode, Bypass"
+  },
+  {
+    "provider": "codex",
+    "label": "Codex",
+    "status": "available",
+    "enabled": "Enabled",
+    "defaultMode": "auto-review",
+    "modes": "Default Permissions, Auto-review, Full Access"
+  },
+  {
+    "provider": "antigravity",
+    "label": "Antigravity",
+    "status": "unavailable",
+    "enabled": "Enabled",
+    "defaultMode": "default",
+    "modes": ""
+  }
+]
+[
+  {
+    "provider": "claude",
+    "available": true,
+    "error": null
+  },
+  {
+    "provider": "codex",
+    "available": true,
+    "error": null
+  },
+  {
+    "provider": "antigravity",
+    "available": false,
+    "error": null
+  }
+]
+(그 밖 5개)

@@ -1,0 +1,6 @@
+daemon=isolated
+{
+  "localDaemon": "running",
+  "daemonVersion": "0.20.3",
+  "listen": "127.0.0.1:59149"
+}

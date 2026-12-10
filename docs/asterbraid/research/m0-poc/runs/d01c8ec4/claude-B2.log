@@ -1,0 +1,13 @@
+{
+  "metadata": {
+    "runId": "d01c8ec4",
+    "dispatchId": "fd866655",
+    "appendNonce": "C2D1D0B4"
+  },
+  "lsLabels": {
+    "abpoc_run": "d01c8ec4",
+    "abpoc_dispatch": "fd866655",
+    "abpoc_hook": "inject",
+    "abpoc_tools": "1"
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "create": {
+    "ok": false,
+    "data": null,
+    "error": {
+      "message": "Plugin abpoc-aa7b2eb0 agent.open.before failed: abpoc: denied",
+      "code": null,
+      "outcome": null
+    },
+    "timed_out": false,
+    "name": "00008-create_agent.json"
+  },
+  "listed": [],
+  "denies": [
+    {
+      "agentId": "15d4b01f-7503-4542-9180-fa4c67604503",
+      "reason": "create",
+      "purpose": "interactive",
+      "provider": "claude",
+      "cwd": "<run>\\wt\\impl-1",
+      "action": "deny",
+      "at": "2026-12-10T05:54:14.278Z"
+    }
+  ]
+}

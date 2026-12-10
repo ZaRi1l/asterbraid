@@ -1,0 +1,76 @@
+modes:
+[
+  {
+    "id": "plan",
+    "label": "Plan Mode",
+    "description": "Analyze the codebase without executing tools or edits"
+  },
+  {
+    "id": "default",
+    "label": "Always Ask",
+    "description": "Prompts for permission the first time a tool is used"
+  },
+  {
+    "id": "acceptEdits",
+    "label": "Accept File Edits",
+    "description": "Automatically approves edit-focused tools without prompting"
+  },
+  {
+    "id": "auto",
+    "label": "Auto mode",
+    "description": "Uses a model classifier to review permission prompts automatically"
+  },
+  {
+    "id": "bypassPermissions",
+    "label": "Bypass",
+    "description": "Skip all permission prompts (use with caution)"
+  }
+]
+
+inspect:
+{
+  "Id": "5b93e838-60a3-4c73-9feb-c3c3f414f7f2",
+  "Name": "abpoc M1-claude",
+  "Provider": "claude",
+  "Model": "[route]/claude-haiku-4-5-20251001",
+  "Thinking": "auto",
+  "Status": "idle",
+  "Archived": false,
+  "ArchivedAt": null,
+  "Mode": "default",
+  "Cwd": "<run>\\wt\\impl-1",
+  "CreatedAt": "2026-12-10T05:54:20.208Z",
+  "UpdatedAt": "2026-12-10T05:54:20.219Z",
+  "LastUsage": null,
+  "Capabilities": {
+    "Streaming": true,
+    "Persistence": true,
+    "DynamicModes": true,
+    "McpServers": true
+  },
+  "AvailableModes": [
+    {
+      "id": "plan",
+      "label": "Plan Mode"
+    },
+    {
+      "id": "default",
+      "label": "Always Ask"
+    },
+    {
+      "id": "acceptEdits",
+      "label": "Accept File Edits"
+    },
+    {
+      "id": "auto",
+      "label": "Auto mode"
+    },
+    {
+      "id": "bypassPermissions",
+      "label": "Bypass"
+    }
+  ],
+  "PendingPermissions": [],
+  "Worktree": null,
+  "ParentAgentId": null
+}

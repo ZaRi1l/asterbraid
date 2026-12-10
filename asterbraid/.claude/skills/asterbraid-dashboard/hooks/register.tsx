@@ -454,6 +454,11 @@ async function openDoc($: EngineInterface, task: string, rel: string) {
   return set({ task, path: rel, lines: all.slice(0, DOC_LINES), more: Math.max(0, all.length - DOC_LINES), error: null })
 }
 
+// effort는 표시만 한다(Claude Code 적용 미확인, M.CLAUDE_EFFORT_SUPPORT). model_config.py를 부르지 않는다.
+async function readEfforts($: EngineInterface, root: string): Promise<M.Efforts> {
+  return M.effortsFromAgentFiles(await Promise.all(M.ROLES.map(role => $.fs.read(`${root}/.claude/agents/${M.fileName(role)}`))))
+}
+
 async function readModels($: EngineInterface, root: string): Promise<M.Policy> {
   return M.fromAgentFiles(await Promise.all(M.ROLES.map(role => $.fs.read(`${root}/.claude/agents/${M.fileName(role)}`))))
 }
@@ -694,6 +699,9 @@ export const register: Register = (on, options) => {
       ? await readModels($, meta.root).then(policy => ({ policy, error: '' })).catch(err => ({ policy: null, error: C.fit(C.redact(C.stripControl(err instanceof Error ? err.message : String(err))), 800) }))
       : { policy: null, error: '' }
     const modelPolicy = modelRead.policy
+    const effortRead = view.tab === 'models' && meta.root
+      ? await readEfforts($, meta.root).then(efforts => ({ efforts, error: '' })).catch(err => ({ efforts: null, error: C.fit(C.redact(C.stripControl(err instanceof Error ? err.message : String(err))), 800) }))
+      : { efforts: null, error: '' }
     const modelEdit = view.tab === 'models' ? await read($, modelEditA) : EMPTY_MODEL_EDIT
     // 6-1: 글자는 세 단계(제목 = section 구분선, 본문 = plain, 설명 = dim)만 쓴다. 색은 core의 표 한 곳에서 온다(4-15 밤하늘)
     const pal = paletteOf(view)
@@ -1091,6 +1099,11 @@ export const register: Register = (on, options) => {
           <Text {...dimP} wrap="wrap">프리셋·개별 선택은 미리보기다. 적용 시 MD 파일을 수정하고 재확인한다. Git 변경으로 남으므로 통합 전 사용자가 커밋한다. 기존 실행은 그대로다.</Text>
           <Text {...dimP} wrap="wrap">Manager는 메인 세션의 /model로 변경한다. OmniRoute의 실제 모델은 여기서 확인할 수 없다.</Text>
           {!can && <Text {...dimP}>읽기 전용 설정</Text>}
+          {line(C.section('서브에이전트 effort', W))}
+          {effortRead.efforts
+            ? M.ROLES.map(role => <Text key={`effort-role-${role}`} {...plainP}>{`${role}: ${effortRead.efforts?.[role] ?? '미설정'}`}</Text>)
+            : <Text key="effort-error" {...toneP('warn')} wrap="wrap">{`effort 설정을 읽을 수 없다: ${effortRead.error}`}</Text>}
+          {!M.effortEditable(M.CLAUDE_EFFORT_SUPPORT) && <Text key="effort-support" {...dimP} wrap="wrap">{`effort 편집: ${M.SUPPORT_LABELS[M.CLAUDE_EFFORT_SUPPORT]} · Claude Code가 frontmatter를 읽는 것은 확인했지만 실제 적용은 확인하지 않았다`}</Text>}
           {line(C.section('실행 모델 (Claude Code 보고)', W))}
           {runs.filter(r => r.status === 'running' || r.status === 'idle').map(r =>
             <Text key={`model-run-${r.agentId}`} {...plainP} wrap="wrap">{r.role}: 요청 {r.requestedModel ?? '미확인'} / 실행 {r.model ?? '미확인'}</Text>)}

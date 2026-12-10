@@ -57,30 +57,42 @@ def _mask_long(m: re.Match) -> str:
     return LONG_MASK
 
 
-def _path_variants(path: os.PathLike | str) -> list[str]:
+# a path separator at any JSON escape depth: "/", "\", "\\", "\\\\", ...
+_SEP = r"(?:\\+|/)"
+# any Windows user profile folder ("C:\Users\<name>") at any escape depth
+_PROFILE = re.compile(rf"\b[A-Za-z]:{_SEP}Users{_SEP}(?!%USERPROFILE%)[^\\/\s\"'<>|:*?%]+", re.IGNORECASE)
+_SID = re.compile(r"\bS-1-5-21(?:-\d+){3,4}\b")
+SID_MASK = "[SID]"
+
+
+def _path_patterns(path: os.PathLike | str) -> list[re.Pattern]:
+    """One pattern per spelling of the path (as given and resolved) that matches it with any
+    separator at any escape depth, case-insensitively, and not as a prefix of a longer name."""
     p = os.fspath(path)
-    out = {p, p.replace("\\", "/"), p.replace("\\", "\\\\"), p.replace("/", "\\")}
+    spellings = {p}
     try:
-        r = os.path.realpath(p)
-        out |= {r, r.replace("\\", "/"), r.replace("\\", "\\\\")}
+        spellings.add(os.path.realpath(p))
     except OSError:
         pass
-    return sorted((v for v in out if v), key=len, reverse=True)
-
-
-def _replace_ci(text: str, needle: str, repl: str) -> str:
-    return re.sub(re.escape(needle), lambda _m: repl, text, flags=re.IGNORECASE)
+    out = []
+    for s in sorted((s for s in spellings if s), key=len, reverse=True):
+        parts = [re.escape(x) for x in re.split(r"[\\/]+", s) if x]
+        if parts:
+            out.append(re.compile(_SEP.join(parts) + r"(?![A-Za-z0-9_.\-])", re.IGNORECASE))
+    return out
 
 
 def redact(text: str, *, home: os.PathLike | str | None = None, run_dir: os.PathLike | str | None = None) -> str:
     if not text:
         return text
     if run_dir:
-        for v in _path_variants(run_dir):
-            text = _replace_ci(text, v, "<run>")
+        for pat in _path_patterns(run_dir):
+            text = pat.sub("<run>", text)
     home = home if home is not None else Path.home()
-    for v in _path_variants(home):
-        text = _replace_ci(text, v, "%USERPROFILE%")
+    for pat in _path_patterns(home):
+        text = pat.sub("%USERPROFILE%", text)
+    text = _PROFILE.sub("%USERPROFILE%", text)
+    text = _SID.sub(SID_MASK, text)
     text = _ROUTE.sub("[route]/", text)
     text = _JSON_KV.sub(_mask_value, text)
     text = _ENV_KV.sub(_mask_value, text)
@@ -105,6 +117,9 @@ def find_secrets(text: str, *, forbidden: tuple[str, ...] | list[str] = ()) -> l
         for m in pattern.finditer(text):
             if MASK not in m.group(0):
                 found.append(f"secret shape {pattern.pattern[:24]!r} at offset {m.start()}")
+    for pattern, what in ((_PROFILE, "user profile path"), (_SID, "Windows SID")):
+        for m in pattern.finditer(text):
+            found.append(f"{what} at offset {m.start()}")
     for i, word in enumerate(forbidden):
         if word and re.search(rf"(?<![A-Za-z0-9]){re.escape(word)}(?![A-Za-z0-9])", text, re.IGNORECASE):
             found.append(f"forbidden word #{i} present")

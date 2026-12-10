@@ -31,6 +31,14 @@ class SpawnGuardTests(unittest.TestCase):
         self.assertFalse(poc.is_blocked_program(["git", "--version"]))
         self.assertFalse(poc.is_blocked_program(["python.exe", "paseo.py"]))
 
+    def test_shell_launchers_are_looked_through(self):
+        for argv in (["cmd", "/c", "codex", "--version"], ["cmd.exe", "/c", r"C:\npm\codex.cmd --version"],
+                     "cmd /c paseo status", ["powershell", "-Command", "& agy --version"],
+                     ["bash", "-lc", "claude -p hi"]):
+            self.assertTrue(poc.is_blocked_program(argv), argv)
+        self.assertFalse(poc.is_blocked_program(["cmd", "/c", "git", "status"]))
+        self.assertFalse(poc.is_blocked_program(["bash", "-lc", "python paseo.py"]))
+
     def test_live_requires_confirm_flag(self):
         calls = []
 

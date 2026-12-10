@@ -59,6 +59,43 @@ class RedactTests(unittest.TestCase):
         b64 = "Qm9vT3/Zx8kLpW2a/Rt5UvYq9eHj+Mn4Bc7DfGh1JkLo=="
         self.assertNotIn(b64, redact(f"blob {b64}", home="C:/nowhere"))
 
+    def test_home_path_masked_at_any_json_escape_depth(self):
+        import json
+        home = r"C:\Users\SomeUser"
+        p = home + r"\AppData\Local\x.log"
+        once = json.dumps(p)
+        twice = json.dumps(once)
+        thrice = json.dumps(json.dumps({"projectsDirectory": twice}))
+        text = "\n".join([p, once, twice, thrice, "c:/users/someuser/y", "C:\\\\\\\\Users\\\\\\\\SomeUser\\\\\\\\z",
+                          "D:/Users/SomeUser/w"])
+        out = redact(text, home=home)
+        self.assertNotIn("SomeUser", out)
+        self.assertNotIn("someuser", out.lower())
+        self.assertEqual(find_secrets(out), [])
+        # any user profile folder is masked, also one that only shares a prefix with home
+        self.assertNotIn("Another", redact(r"C:\Users\Another\x", home=home))
+        self.assertNotIn("SomeUserX", redact(r"C:\Users\SomeUserX\x", home=home))
+
+    def test_run_dir_masked_at_any_escape_depth(self):
+        import json
+        run = r"C:\Temp\abpoc-12345678"
+        out = redact(json.dumps(json.dumps(run + r"\wt\impl-1")), home="C:/nowhere", run_dir=run)
+        self.assertNotIn("abpoc-12345678", out)
+        self.assertIn("<run>", out)
+
+    def test_windows_sid_is_masked_and_detected(self):
+        sid = "S-1-5-21-1234567890-2345678901-3456789012-1001"
+        line = f"sh.exe: couldn't create signal pipe, Win32 error 5 ({sid})"
+        out = redact(line, home="C:/nowhere")
+        self.assertNotIn("1234567890", out)
+        self.assertEqual(find_secrets(out), [])
+        self.assertTrue(find_secrets(line))
+
+    def test_find_secrets_flags_user_profile_paths(self):
+        self.assertTrue(find_secrets(r'"cwd": "C:\\\\Users\\\\Someone\\\\x"'))
+        self.assertTrue(find_secrets("C:/Users/Someone/x"))
+        self.assertEqual(find_secrets("%USERPROFILE%\\x"), [])
+
     def test_run_dir_becomes_placeholder(self):
         out = redact(r"cwd C:\Temp\abpoc-12345678\wt\impl-1", home="C:/nowhere", run_dir=r"C:\Temp\abpoc-12345678")
         self.assertEqual(out, r"cwd <run>\wt\impl-1")

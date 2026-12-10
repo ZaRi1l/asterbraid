@@ -25,6 +25,8 @@ Core 중심 Runtime 및 다중 UI 병행 승인: [ADR-0007](adr/0007-core-center
 
 Paseo 우선 혼합 공급자 MVP: [ADR-0009](adr/0009-paseo-first-mvp.md) (방향 확정, 기술 실효성 미검증).
 
+**개발 착수 전 필독**: [최종 검토 및 개발용 하네스 분리](pre-implementation-review.md). 기존 AsterBraid를 고정된 개발 도구로 사용하되 제품용 템플릿/테스트 저장소와 분리하고 개발용 검증 설정을 Python+TS에 맞춘다.
+
 ## 진행 순서
 - Phase 0: [AsterBraid 조사](phase-0-asterbraid.md)
 - Phase 1: [Paseo 조사](phase-1-paseo.md)

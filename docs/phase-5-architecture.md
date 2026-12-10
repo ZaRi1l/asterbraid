@@ -33,6 +33,8 @@ flowchart TD
 - tests/: 기존 테스트 그대로 + bridge unit/contract 및 fixture Git repo, provider opt-in E2E. 별도 provider adapter 패키지/HTTP API/standalone UI 디렉터리는 실제 마일스톤까지 만들지 않는다.
 - 향후 runtime/ 및 ui/web/ 경계만 문서에 예약. TS bridge와 Python CLI 사이 언어 중립 JSON 계약으로 충분, FFI/마이크로서비스 불필요.
 
+개발용 기존 하네스를 repo root .claude/에 설치하는 경우, 제품 template는 nested asterbraid/.claude/로 분리한다. 독립 Git fixture에서 제품 실행 검증. [착수 전 검토](pre-implementation-review.md) 참조.
+
 ## 4. 책임과 실행 매핑
 | 책임 | 소유 |
 |---|---|

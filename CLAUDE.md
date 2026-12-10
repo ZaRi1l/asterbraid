@@ -12,11 +12,11 @@
 - `integrations/web/`: 웹 관제 UI(dashboard pane과 기능 동등, Python 표준 라이브러리).
 - `integrations/paseo/`: Paseo 플러그인·bridge(후순위).
 - `tests/`: 제품 검증 코드와 개발용 전체 테스트 실행기(`tests/run_all.py`).
-- `docs/`: 설계·개발 기록. AI 기록은 `docs/asterbraid/`.
+- `docs/`: 설계·개발 기록. AI 기록은 `docs/asterbraid/`, 제품 사용자 문서는 `docs/user/`.
 - 하위 폴더에 별도 Git 저장소를 만들지 않는다.
 
 ## 현재 단계
-- Phase 8 **M0**(기준 고정·최소 PoC)만 진행한다. M0 독립 검증 후 사용자 확인 전에는 M1 작업을 시작하지 않는다.
+- M0 완료(2026-12-10). **V0.1을 출시 직전까지 진행**한다(D-15·D-23, 계획 `docs/asterbraid/design/2026-12-10-1547-M0-PLAN.md`). 출시·V0.2 착수·agy live 호출은 사용자 확인 뒤.
 - 순서(ADR-0010): M0 → M1(Core 이식·보강, 호출자 확인) → agy 단독판 → 웹 관제 UI → Paseo.
 - 전체 Web UI(ADR-0002 범위), 공통 Runtime/HTTP host, 직접 실행 어댑터(V0.3), 고급 fallback은 선제 구현하지 않는다. 웹 관제 UI는 pane 기능 동등 범위만.
 

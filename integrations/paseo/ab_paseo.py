@@ -13,7 +13,9 @@ attach  (terminal only) takes Core ownership for paseo (`owner acquire paseo`, o
         token to the bridge through a one-shot attach file, creates the Manager agent with `paseo run`
         and waits for the bridge's ack.
         Check order (fixed, REV2 §R2-D.2 #4): (1) terminal (2) project: git toplevel, main checkout,
-        Core present (3) role setting manager (4) paseo executable (5) `owner status` (6) `owner
+        Core present (3) role setting manager (4) paseo executable (absolute PATH entries only, not inside
+        the project root or cwd; a .cmd/.bat target gets no argument with a cmd metacharacter)
+        (5) `owner status` (6) `owner
         acquire`/`owner token` (7) attach file (8) `paseo run` (9) ack. A refusal in (1)-(5) leaves the
         owner unchanged. After (7) every exit path deletes the attach file.
 release (terminal only) gives ownership back with `owner release` after checking the bridge ledger.
@@ -37,7 +39,6 @@ import json
 import os
 import re
 import secrets
-import shutil
 import signal
 import subprocess
 import sys
@@ -365,16 +366,110 @@ def wait_ack(ack_path):
 
 # ---------------------------------------------------------------- paseo
 
-def resolve_paseo(given):
+CMD_META = set('&|^%<>!"()\r\n')
+
+
+def _env_get(environ, name, default=None):
+    """Environment lookup by name, case-insensitive (Windows variable names)."""
+    if name in environ:
+        return environ[name]
+    for key, value in environ.items():
+        if key.upper() == name.upper():
+            return value
+    return default
+
+
+def resolve_executable(name, environ):
+    """Find `name` on PATH without ever looking in the current folder (unlike shutil.which on Windows).
+
+    Only absolute PATH entries are searched, in order, with PATHEXT on Windows. An empty or relative
+    entry is not searched; if it would supply `name` (resolved against the cwd) the lookup is refused."""
+    exts = [""]
+    if os.name == "nt":
+        pathext = _env_get(environ, "PATHEXT") or ".COM;.EXE;.BAT;.CMD"
+        listed = [e.lower() for e in pathext.split(os.pathsep) if e]
+        exts = [""] if os.path.splitext(name)[1].lower() in listed else listed
+
+    def candidate(folder):
+        for ext in exts:
+            path = os.path.join(folder, name + ext)
+            if os.path.isfile(path) and (os.name == "nt" or os.access(path, os.X_OK)):
+                return path
+        return None
+
+    for entry in (_env_get(environ, "PATH") or "").split(os.pathsep):
+        entry = entry.strip().strip('"')
+        if not entry or not os.path.isabs(entry):
+            found = candidate(entry or os.curdir)
+            if found:
+                raise Refused("{} 실행 파일이 상대 PATH 항목({})에서 나온다: {}".format(
+                    name, entry or "빈 항목", os.path.abspath(found)))
+            continue
+        found = candidate(entry)
+        if found:
+            return found
+    return None
+
+
+def _path_forms(path):
+    """Normalized spellings of one path: absolute and fully resolved (junction/symlink, drive letter case),
+    each case-folded."""
+    text = str(path)
+    forms = {os.path.normcase(os.path.abspath(text))}
+    try:
+        forms.add(os.path.normcase(os.path.realpath(text)))
+    except (OSError, ValueError):
+        pass
+    return forms
+
+
+def _inside(path_forms, base_forms):
+    for p in path_forms:
+        for b in base_forms:
+            try:
+                if os.path.commonpath([p, b]) == b:
+                    return True
+            except ValueError:  # different drives
+                continue
+    return False
+
+
+def check_paseo_location(paseo, root):
+    """Fail closed when the paseo executable could be a file the repository (or the cwd) put there."""
+    paseo = str(paseo)
+    if not os.path.isabs(paseo):
+        raise Refused("paseo 실행 파일 경로가 상대 경로다: {}".format(paseo))
+    forms = _path_forms(paseo)
+    if _inside(forms, _path_forms(root)):
+        raise Refused("paseo 실행 파일이 프로젝트 루트 안에 있다: {}".format(paseo))
+    if _inside(forms, _path_forms(os.getcwd())):
+        raise Refused("paseo 실행 파일이 현재 폴더(cwd) 안에 있다: {}".format(paseo))
+    return paseo
+
+
+def resolve_paseo(given, root):
+    """④: --paseo (absolute only) or the first `paseo` on the absolute PATH entries; never inside root/cwd."""
     if given:
-        p = Path(given)
-        if not p.is_file():
+        if not os.path.isabs(given):
+            raise Refused("--paseo는 절대 경로로 준다: {}".format(given))
+        if not os.path.isfile(given):
             raise Refused("paseo 실행 파일이 없다: {}".format(given))
-        return str(p.resolve())
-    found = shutil.which("paseo.cmd" if os.name == "nt" else "paseo")
+        return check_paseo_location(os.path.abspath(given), root)
+    found = resolve_executable("paseo", os.environ)
     if not found:
         raise Refused("paseo를 찾지 못했다(--paseo로 지정한다)")
-    return found
+    return check_paseo_location(os.path.abspath(found), root)
+
+
+def check_cmd_args(argv):
+    """A .cmd/.bat target runs through cmd.exe, which interprets & | ^ % < > ! " ( ) and line breaks in
+    arguments. Refuse (no escaping) when any argument has one; only the offending path is named."""
+    if os.path.splitext(str(argv[0]))[1].lower() not in (".cmd", ".bat"):
+        return
+    for arg in argv:
+        if CMD_META & set(str(arg)):
+            raise Refused("cmd 메타문자(& | ^ % < > ! \" ( ) 줄바꿈)가 든 값은 paseo(.cmd)로 넘기지 않는다: {}"
+                          .format(arg))
 
 
 def paseo_run_argv(paseo, root, model, nonce):
@@ -425,6 +520,7 @@ def _kill_tree(proc):
 
 def run_paseo(argv, root):
     """Run `paseo run`; returns the agentId read from its --json output, or None."""
+    check_cmd_args(argv)
     kw = dict(cwd=str(root), env=child_env(), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
               stderr=subprocess.PIPE)
     if os.name != "nt":
@@ -456,7 +552,8 @@ def cmd_attach(a):
         raise Refused(MSG_TTY)
     ctx = project_context(a.project)
     model = manager_model(ctx.root)
-    paseo = resolve_paseo(a.paseo)
+    paseo = resolve_paseo(a.paseo, ctx.root)
+    check_cmd_args(paseo_run_argv(paseo, ctx.root, model, "0" * 32))  # before any owner change
     st = owner_status(ctx)
     kind = st["kind"]
     if kind == "legacy-claude":

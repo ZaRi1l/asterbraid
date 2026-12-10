@@ -807,6 +807,208 @@ class TestRealCore(HelperCase):
         self.assertEqual(out, "")
 
 
+def _make_exe(folder, name="paseo"):
+    """A planted `paseo` that is never run by these tests (the guard would block it anyway)."""
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    if os.name == "nt":
+        p = folder / (name + ".cmd")
+        p.write_text("@echo off\r\nexit /b 0\r\n", encoding="ascii")
+    else:
+        p = folder / name
+        p.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        p.chmod(0o755)
+    return p
+
+
+def _swap_drive_case(path):
+    s = str(path)
+    if len(s) > 1 and s[1] == ":":
+        return (s[0].lower() if s[0].isupper() else s[0].upper()) + s[1:]
+    return s
+
+
+class TestCmdMetacharacters(HelperCase):
+    """FAIL 1 (verifier-2): cmd.exe interprets metacharacters in arguments of a .cmd/.bat target."""
+
+    def cmd_paseo(self, folder=None):
+        if os.name == "nt" and folder is None:
+            return self.fx.paseo
+        target = Path(folder or self.fx.fx) / "fake-paseo.cmd"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(str(self.fx.paseo), str(target))
+        if os.name != "nt":
+            target.chmod(0o755)
+        return target
+
+    def test_check_cmd_args_rejects_every_metacharacter(self):
+        for ch in '&|^%<>!"()\r\n':
+            with self.subTest(ch=repr(ch)):
+                with self.assertRaises(ab.Refused):
+                    ab.check_cmd_args(["C:/x/paseo.cmd", "run", "--cwd", "C:/p" + ch + "q"])
+                with self.assertRaises(ab.Refused):
+                    ab.check_cmd_args(["C:/x" + ch + "y/paseo.BAT", "run"])
+        # not a cmd.exe target, or no metacharacter: allowed
+        ab.check_cmd_args(["C:/x/paseo.exe", "run", "--cwd", "C:/p&q"])
+        ab.check_cmd_args(["C:/x/paseo.cmd", "run", "--cwd", "C:/공백 한글/프로젝트 a", ab.MANAGER_PROMPT])
+
+    def test_metacharacter_in_project_root_is_refused_before_core(self):
+        paseo = self.cmd_paseo()
+        for i, ch in enumerate("&%^!()"):
+            with self.subTest(ch=ch):
+                fx = Fixture(Path(self.tmp) / "m{}".format(i), name="proj{}whoami x".format(ch))
+                code, out, err = self.run_helper("attach", "--project", str(fx.root), "--paseo", str(paseo))
+                self.assertEqual(code, 2)
+                self.assertIn("cmd 메타문자", err)
+                self.assertEqual(fx.core_calls(), [], "refused before owner status")
+                self.assertEqual(fx.paseo_calls(), [])
+                self.assertEqual(self.fx.paseo_calls(), [], "the fake .cmd never ran")
+
+    def test_metacharacter_in_paseo_path_is_refused(self):
+        paseo = self.cmd_paseo(Path(self.tmp) / "bin&dir")
+        code, out, err = self.run_helper("attach", "--project", str(self.fx.root), "--paseo", str(paseo))
+        self.assertEqual(code, 2)
+        self.assertIn("cmd 메타문자", err)
+        self.assertEqual(self.fx.core_calls(), [])
+        self.assertEqual(self.fx.paseo_calls(), [])
+
+    def test_positive_control_space_and_korean_through_cmd(self):
+        fx = Fixture(Path(self.tmp) / "양성 대조", name="공백 한글 프로젝트")
+        self.fx = fx
+        code, out, err = self.run_helper("attach", "--project", str(fx.root), "--paseo", str(self.cmd_paseo()))
+        self.assertEqual(code, 0, err)
+        self.assertEqual(norm(fx.paseo_calls()[0]["argv"][2]), norm(fx.root))
+
+
+class TestPaseoLocation(unittest.TestCase):
+    """FAIL 2 (verifier-2): no cwd-first lookup; never a paseo inside the project root or the cwd."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="abpaseo-loc-"))
+        self.addCleanup(shutil.rmtree, str(self.tmp), True)
+        self.root = self.tmp / "proj"
+        self.root.mkdir()
+        self.outside = self.tmp / "tools"
+        self.neutral = self.tmp / "neutral"   # a cwd that contains none of the files under test
+        self.neutral.mkdir()
+        old = os.getcwd()
+        self.addCleanup(os.chdir, old)
+
+    def env(self, *entries):
+        e = {"PATH": os.pathsep.join(str(x) for x in entries)}
+        if os.name == "nt":
+            e["PATHEXT"] = ".COM;.EXE;.BAT;.CMD"
+        return e
+
+    def test_absolute_entries_in_order(self):
+        a = _make_exe(self.tmp / "a")
+        _make_exe(self.tmp / "b")
+        found = ab.resolve_executable("paseo", self.env(self.tmp / "missing", self.tmp / "a", self.tmp / "b"))
+        self.assertEqual(os.path.normcase(found), os.path.normcase(str(a)))
+
+    def test_cwd_is_never_searched(self):
+        _make_exe(self.tmp / "cwd")
+        os.chdir(str(self.tmp / "cwd"))
+        self.assertIsNone(ab.resolve_executable("paseo", self.env(self.tmp / "empty")))
+
+    def test_relative_or_empty_entry_supplying_paseo_is_refused(self):
+        _make_exe(self.tmp / "cwd")
+        a = _make_exe(self.tmp / "a")
+        os.chdir(str(self.tmp / "cwd"))
+        for entries in ((".", self.tmp / "a"), ("", self.tmp / "a")):
+            with self.subTest(entries=entries[0]):
+                with self.assertRaises(ab.Refused) as cm:
+                    ab.resolve_executable("paseo", self.env(*entries))
+                self.assertIn("상대 PATH 항목", str(cm.exception))
+        # a relative entry without the file is skipped
+        os.chdir(str(self.neutral))
+        found = ab.resolve_executable("paseo", self.env("nothing-here", self.tmp / "a"))
+        self.assertEqual(os.path.normcase(found), os.path.normcase(str(a)))
+
+    def test_location_inside_root_or_cwd_or_relative_is_refused(self):
+        inside = _make_exe(self.root / "bin")
+        with self.assertRaises(ab.Refused) as cm:
+            ab.check_paseo_location(inside, self.root)
+        self.assertIn("프로젝트 루트 안", str(cm.exception))
+        cwd_exe = _make_exe(self.tmp / "cwd")
+        os.chdir(str(self.tmp / "cwd"))
+        with self.assertRaises(ab.Refused) as cm:
+            ab.check_paseo_location(cwd_exe, self.root)
+        self.assertIn("현재 폴더(cwd) 안", str(cm.exception))
+        with self.assertRaises(ab.Refused):
+            ab.check_paseo_location(os.path.join("bin", "paseo"), self.root)
+        os.chdir(str(self.neutral))
+        ok = _make_exe(self.outside)
+        self.assertEqual(ab.check_paseo_location(ok, self.root), str(ok))
+
+    def test_drive_letter_case(self):
+        if os.name != "nt":
+            self.assertEqual(_swap_drive_case(self.root), str(self.root))  # no drive letters on POSIX
+            return
+        inside = _make_exe(self.root / "bin")
+        os.chdir(str(self.neutral))
+        for exe, root in ((_swap_drive_case(inside), self.root), (inside, _swap_drive_case(self.root))):
+            with self.assertRaises(ab.Refused):
+                ab.check_paseo_location(exe, root)
+
+    def test_junction_into_root_is_refused(self):
+        _make_exe(self.root / "bin")
+        link = self.tmp / "link"
+        if os.name == "nt":
+            import _winapi
+            _winapi.CreateJunction(str(self.root / "bin"), str(link))
+            name = "paseo.cmd"
+        else:
+            os.symlink(str(self.root / "bin"), str(link))
+            name = "paseo"
+        os.chdir(str(self.neutral))
+        with self.assertRaises(ab.Refused) as cm:
+            ab.check_paseo_location(link / name, self.root)
+        self.assertIn("프로젝트 루트 안", str(cm.exception))
+        # found through PATH via the junction: still refused by resolve_paseo
+        with mock.patch.dict(os.environ, self.env(link), clear=False):
+            with self.assertRaises(ab.Refused):
+                ab.resolve_paseo("", self.root)
+
+    def test_given_paseo_relative_or_inside_root(self):
+        inside = _make_exe(self.root / "bin")
+        os.chdir(str(self.root))
+        with self.assertRaises(ab.Refused) as cm:
+            ab.resolve_paseo(os.path.join("bin", inside.name), self.root)
+        self.assertIn("절대 경로", str(cm.exception))
+        os.chdir(str(self.neutral))
+        with self.assertRaises(ab.Refused) as cm:
+            ab.resolve_paseo(str(inside), self.root)
+        self.assertIn("프로젝트 루트 안", str(cm.exception))
+
+
+class TestPaseoLocationAttach(HelperCase):
+    def test_planted_paseo_in_root_on_path_refused_before_core(self):
+        _make_exe(self.fx.root)
+        env = {"PATH": str(self.fx.root) + os.pathsep + os.environ.get("PATH", "")}
+        code, out, err = self.run_helper("attach", "--project", str(self.fx.root), env=env)
+        self.assertEqual(code, 2)
+        self.assertIn("프로젝트 루트 안", err)
+        self.assertEqual(self.fx.core_calls(), [])
+        self.assertEqual(self.spawned_paseo(), [])
+
+    def test_planted_paseo_in_cwd_is_not_found(self):
+        planted = Path(self.tmp) / "cwd"
+        _make_exe(planted)
+        old = os.getcwd()
+        self.addCleanup(os.chdir, old)
+        os.chdir(str(planted))
+        empty = Path(self.tmp) / "empty"
+        empty.mkdir()
+        sysdirs = [d for d in os.environ.get("PATH", "").split(os.pathsep)
+                   if d and os.path.isabs(d) and not ab.resolve_executable("paseo", {"PATH": d})]
+        code, out, err = self.run_helper("attach", "--project", str(self.fx.root),
+                                         env={"PATH": os.pathsep.join([str(empty)] + sysdirs)})
+        self.assertEqual(code, 2)
+        self.assertIn("paseo를 찾지 못했다", err)
+        self.assertEqual(self.fx.core_calls(), [])
+
+
 class TestRoleConfig(unittest.TestCase):
     """RC-1..RC-6 (Python side of the shared table, §5.4.1)."""
 

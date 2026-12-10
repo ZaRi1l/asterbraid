@@ -10,7 +10,7 @@ import { admit, isLaunchAllowed, LAUNCH_ROWS, ROLE_PROFILES } from "./policy.ts"
 import { dispatchPrompt, rolePrompt } from "./roles.ts";
 import { loadRoleConfig } from "./role-config.ts";
 import { isTerminal } from "./binding.ts";
-import { LedgerBusy, LedgerCorrupt, LedgerTampered, normPath, projectKeyOf, readLedger, updateLedger } from "./ledger.ts";
+import { LedgerBusy, LedgerCorrupt, LedgerTampered, ledgerWarnings, normPath, projectKeyOf, readLedger, updateLedger } from "./ledger.ts";
 import { consumeAttach } from "./attach.ts";
 import { argsSha, dispatch, message } from "./dispatch.ts";
 import { createMutex, flushWake, handleTurnAfter, queueWake, setPhase } from "./events.ts";
@@ -73,6 +73,22 @@ function ledgerError(e: unknown): string | null {
 
 function toolResult(code: ResultCode, msg: string): ToolResult {
   return { ok: code === "OK", code, data: null, currentRevision: null, operationId: null, safeMessage: code === "OK" ? "" : msg };
+}
+
+function knownSecrets(p: ProjectState): string[] {
+  return [p.managerToken, ...p.verifierTokens.values()].filter((t): t is string => typeof t === "string" && t.length > 0);
+}
+
+/** 응답의 모든 문자열에서 메모리에 든 토큰 값을 가린다(safeText의 모양 검사와 별개로, 값 그대로 대조). */
+function redactKnown<T>(v: T, secrets: readonly string[]): T {
+  if (secrets.length === 0) return v;
+  const walk = (x: unknown): unknown => {
+    if (typeof x === "string") return secrets.reduce((s, t) => s.split(t).join("[REDACTED]"), x);
+    if (Array.isArray(x)) return x.map(walk);
+    if (x !== null && typeof x === "object") return Object.fromEntries(Object.entries(x).map(([k, y]) => [k, walk(y)]));
+    return x;
+  };
+  return walk(v) as T;
 }
 
 const workspaceHandles = new Map<string, any>();
@@ -283,7 +299,7 @@ export function createBridge(deps: BridgeDeps = {}): HostHooks {
       ledger(): LedgerView {
         try {
           const l = readLedger(p.commonDir);
-          return l ? { state: "ok", ledger: l } : { state: "missing", ledger: null };
+          return l ? { state: "ok", ledger: l, warnings: ledgerWarnings(l) } :{ state: "missing", ledger: null };
         } catch (e) {
           if (e instanceof LedgerCorrupt) return { state: "corrupt", ledger: null };
           if (e instanceof LedgerTampered) return { state: "tampered", ledger: null };
@@ -401,7 +417,8 @@ export function createBridge(deps: BridgeDeps = {}): HostHooks {
       }
       await flushWake(runtime(p)).catch(() => undefined);
     }
-    return { ...r, currentRevision: rev, safeMessage: p ? safeText(r.safeMessage, p.root) : r.safeMessage };
+    const out: ToolResult = { ...r, currentRevision: rev, safeMessage: p ? safeText(r.safeMessage, p.root) : r.safeMessage };
+    return p ? redactKnown(out, knownSecrets(p)) : out;
   }
 
   async function openBefore(request: any, sdk: SdkPort | null): Promise<any | undefined> {
@@ -451,12 +468,14 @@ export function createBridge(deps: BridgeDeps = {}): HostHooks {
     };
   }
 
-  async function projectOfAgent(ev: { agent: { id: string } }): Promise<ProjectState | null> {
-    const cwd = (ev.agent as { cwd?: unknown }).cwd;
-    if (typeof cwd === "string") {
+  async function projectOfAgent(ev: { agent: { id: string } }, sdk: SdkPort | null): Promise<ProjectState | null> {
+    const byCwd = async (cwd: unknown): Promise<ProjectState | null> => {
+      if (typeof cwd !== "string" || cwd === "") return null;
       const f = await projectOf(cwd).catch(() => ({ kind: "none" as const }));
-      if (f.kind === "ok") return f.p;
-    }
+      return f.kind === "ok" ? f.p : null;
+    };
+    const direct = await byCwd((ev.agent as { cwd?: unknown }).cwd);
+    if (direct) return direct;
     for (const p of projects.values()) {
       if (p.attach.managerAgentId === ev.agent.id) return p;
       try {
@@ -466,7 +485,13 @@ export function createBridge(deps: BridgeDeps = {}): HostHooks {
         // 다음 프로젝트
       }
     }
-    return null;
+    // 재시작 직후처럼 메모리에 프로젝트가 없으면 agent.id로 SDK에서 cwd를 읽어 찾는다(읽기만).
+    if (!sdk) return null;
+    try {
+      return await byCwd((await sdk.getAgent(ev.agent.id)).cwd);
+    } catch {
+      return null;
+    }
   }
 
   async function turnBefore(ev: { agent: { id: string } }): Promise<void> {
@@ -476,7 +501,7 @@ export function createBridge(deps: BridgeDeps = {}): HostHooks {
   async function turnAfter(ev: TurnAfterEvent, sdk: SdkPort | null): Promise<void> {
     if (sdk) lastSdk = sdk;
     try {
-      const p = await projectOfAgent(ev);
+      const p = await projectOfAgent(ev, sdk);
       if (!p) return;
       const rt = runtime(p);
       const kind = await p.mutex.run(async () => {

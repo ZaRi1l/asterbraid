@@ -64,11 +64,11 @@
             "PowerShell(git remote remove *)",
             "PowerShell(git remote rm *)",
             "PowerShell(git remote rename *)",
-            "Edit(**/.claude/hooks/**)",
-            "Edit(**/.claude/agents/**)",
-            "Edit(**/.claude/settings.json)",
-            "Edit(**/.claude/skills/**)",
-            "Edit(**/.claude/previewUI/**)"
+            "Edit(.claude/hooks/**)",
+            "Edit(.claude/agents/**)",
+            "Edit(.claude/settings.json)",
+            "Edit(.claude/skills/**)",
+            "Edit(.claude/previewUI/**)"
         ]
     },
     "hooks": {

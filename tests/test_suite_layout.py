@@ -27,6 +27,7 @@ if str(HERE) not in sys.path:
 import run_all  # noqa: E402
 
 SKIP_DIRS = {"__pycache__", "node_modules", ".no-pycache"}
+CORE_NON_TEST_ALLOWED = frozenset({"core_helpers.py"})
 
 
 def discovered(start: Path, pattern: str) -> set:
@@ -85,7 +86,9 @@ class SuiteLayoutTests(unittest.TestCase):
         names = sorted(p.name for p in core.glob("*.py"))
         self.assertIn("test_core_smoke.py", names)
         self.assertIn("test_core_cli_contract.py", names)
-        self.assertEqual([n for n in names if not n.startswith("test_core_")], [])
+        self.assertEqual(CORE_NON_TEST_ALLOWED, {"core_helpers.py"})
+        # D-42: the only non-test module allowed is core_helpers.py (M1-CORE-DESIGN 13.1); it may be absent.
+        self.assertEqual([n for n in names if not n.startswith("test_core_") and n not in CORE_NON_TEST_ALLOWED], [])
 
 
 PASEO_NODE_TEST = {

@@ -3,12 +3,14 @@
 // 토큰 값은 모두 가짜다.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { MUTATING_TOOLS, TOOL_SPECS, handleTool } from "../server/tools.ts";
 import type { Binding, CallerContext, CoreResult, Job, Ledger, ResultCode, Role, ToolResult } from "../shared/contracts.ts";
-import type { CoreCall, GitBaseline, LedgerState, OpBegin, ToolContext } from "../server/tool-context.ts";
+import { createEngineClient } from "../server/engine-client.ts";
+import type { EngineClient, SpawnFn } from "../server/engine-client.ts";
+import type { CoreCall, GitBaseline, LedgerState, LedgerView, OpBegin, ToolContext } from "../server/tool-context.ts";
 
 const ROOT = "C:/Repo 공백";
 const IMPL_WT = `${ROOT}/.claude/worktrees/ab-T-1`;
@@ -76,6 +78,7 @@ type Reply = (method: string, args: unknown[]) => CoreResult | Promise<CoreResul
 
 interface Opts {
   ledgerState?: LedgerState;
+  warnings?: string[];
   detached?: boolean;
   managerToken?: string | null;
   verifierToken?: string | null;
@@ -88,6 +91,7 @@ interface Opts {
   verifyJob?: { code: "OK"; jobId: string } | { code: "BUSY" | "ENVIRONMENT"; safeMessage: string };
   mutate?: (l: Ledger) => void;
   tmpDir?: string;
+  engine?: EngineClient;   // 주면 가짜 engine 대신 이것을 ctx.core에 넘긴다(TO-25b: 실제 engine-client)
 }
 
 interface Fake { ctx: ToolContext; calls: Call[]; engine: Call[]; ledger: Ledger; ops: Map<string, { tool: string; args: string; result: ToolResult }>; }
@@ -131,14 +135,16 @@ function fake(o: Opts = {}): Fake {
     ledger: () => {
       rec("ledger");
       const state = o.ledgerState ?? "ok";
-      return { state, ledger: state === "ok" ? L : null };
+      const view: LedgerView = { state, ledger: state === "ok" ? L : null };
+      if (o.warnings !== undefined) view.warnings = o.warnings;
+      return view;
     },
     isDetached: () => { rec("isDetached"); return o.detached ?? false; },
     managerToken: () => { rec("managerToken"); return o.managerToken === undefined ? MGR_TOKEN : o.managerToken; },
     verifierToken: (id) => { rec("verifierToken", id); return o.verifierToken === undefined ? VER_TOKEN : o.verifierToken; },
     core: async (kind, call): Promise<CoreCall> => {
       rec("core", kind);
-      const r = await call(engine as never);
+      const r = await call(o.engine ?? (engine as never));
       return { code: toTool(r, kind), json: r.code === "OK" ? r.json : null, safeMessage: r.safeMessage };
     },
     gitGuard: async (cwd: string, b: GitBaseline) => {
@@ -837,4 +843,54 @@ test("TO-28 모르는 도구는 INVALID, ctx가 던진 예외는 그대로 올�
   const g = fake();
   g.ctx.opBegin = () => { throw new Error("LedgerBusy"); };
   await assert.rejects(run(g, "ab_fail", SAMPLE.ab_fail.input, "manager"), /LedgerBusy/);
+});
+
+test("TO-25b ab_decide → 실제 engine-client(spawn 주입) argv: answer·comment·cancel만 --by=user, adopt·add는 --by 없음, 토큰은 env로만", async () => {
+  const root = mkdtempSync(join(tmpdir(), "ab-to25b 결정-"));
+  try {
+    mkdirSync(join(root, ".claude", "hooks"), { recursive: true });
+    for (const n of ["sched.py", "verify.py", "integrate.py"]) writeFileSync(join(root, ".claude", "hooks", n), "");
+    const seen: { args: readonly string[]; env: Record<string, string | undefined> }[] = [];
+    // spawn을 기록만 하고 실패시킨다(프로세스를 띄우지 않는다). 결과는 SPAWN_FAILED → 도구 ENVIRONMENT.
+    const spawnFn: SpawnFn = (_cmd, args, options) => {
+      seen.push({ args, env: (options.env ?? {}) as Record<string, string | undefined> });
+      throw Object.assign(new Error("no spawn in test"), { code: "ENOENT" });
+    };
+    const real = createEngineClient({ root, coreDir: join(root, ".claude", "hooks"), python: process.execPath, fence: "paseo:3" }, { spawn: spawnFn });
+    const opts = [{ key: "A", label: "a", pros: "p" }, { key: "B", label: "b", cons: "c" }];
+    const cases: [string, Record<string, unknown>, string[], boolean][] = [
+      ["answer", { choice: "A", note: "사용자 답" }, ["decide", "answer", "D-1", "--choice=A", "--note=사용자 답", "--by=user"], true],
+      ["comment", { note: "의견" }, ["decide", "comment", "D-1", "--note=의견", "--by=user"], true],
+      ["cancel", { reason: "취소" }, ["decide", "cancel", "D-1", "--reason=취소", "--by=user"], true],
+      ["adopt", {}, ["decide", "adopt", "D-1"], true],
+      ["add", { title: "t", question: "q", kind: "ui", options: opts }, [], false],
+    ];
+    for (const [action, extra, want, token] of cases) {
+      seen.length = 0;
+      const f = fake({ engine: real });
+      const r = await run(f, "ab_decide", { operationId: OP1, action, id: "D-1", ...extra }, "manager");
+      assert.equal(r.code, "ENVIRONMENT", action);
+      assert.equal(seen.length, 1, action);
+      const argv = seen[0].args.slice(1);   // [script, ...args]
+      if (want.length > 0) assert.deepEqual(argv, want, action);
+      const by = argv.filter((a) => a.startsWith("--by"));
+      assert.deepEqual(by, ["answer", "comment", "cancel"].includes(action) ? ["--by=user"] : [], action);
+      assert.equal(seen[0].env.ASTERBRAID_MANAGER_TOKEN, token ? MGR_TOKEN : undefined, action);
+      assert.ok(!argv.some((a) => a.includes(MGR_TOKEN)), `${action}: argv에 토큰`);
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("TO-29 (DISPATCH 검토 R1) ab_status는 LedgerView.warnings를 그대로 싣고, 없으면 빈 목록", async () => {
+  const w = ["journal 앞부분이 잘렸다(revision 3부터 확인)"];
+  const r1 = await run(fake({ warnings: w }), "ab_status", {}, "manager");
+  assert.equal(r1.code, "OK");
+  assert.deepEqual((r1.data as Record<string, unknown>).warnings, w);
+  const r2 = await run(fake({ ledgerState: "corrupt", warnings: w }), "ab_status", {}, "manager");
+  assert.equal(r2.code, "OK");
+  assert.deepEqual((r2.data as Record<string, unknown>).warnings, w);
+  const r3 = await run(fake(), "ab_status", {}, "manager");
+  assert.deepEqual((r3.data as Record<string, unknown>).warnings, []);
 });

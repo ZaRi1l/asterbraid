@@ -367,6 +367,7 @@ async function toolStatus(r: Run): Promise<ToolResult> {
     attach: { attached: true, epoch: a.epoch, managerAgentId: a.managerAgentId, attachedAt: a.attachedAt,
       managerToken: ctx.managerToken() !== null ? "in-memory" : "missing" },
     ledger: r.view.state,
+    warnings: r.view.warnings ?? [],
     revision: L === null ? null : L.integrity.revision,
     tasks: tasks.map((t: unknown) => {
       const x = obj(t) ?? {};

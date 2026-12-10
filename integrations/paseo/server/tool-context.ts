@@ -6,7 +6,11 @@ import type { AttachInfo, Binding, CheckoutSnapshot, CoreResult, DispatchPhase, 
 import type { EngineClient } from "./engine-client.ts";
 
 export type LedgerState = "ok" | "missing" | "corrupt" | "tampered" | "busy";
-export interface LedgerView { state: LedgerState; ledger: Ledger | null; }   // ok일 때만 ledger가 null이 아니다
+export interface LedgerView {
+  state: LedgerState;
+  ledger: Ledger | null;   // ok일 때만 ledger가 null이 아니다
+  warnings?: string[];     // (M2-DISPATCH 검토 R1 요청) 읽기 경고(사람용, 비밀 없음). ab_status가 그대로 싣는다
+}
 export interface CoreCall { code: ResultCode; json: unknown | null; safeMessage: string; }
 export type BindingPatch = Partial<Pick<Binding, "note" | "tainted" | "verifyJobId">>;
 export interface ReconcileReport {

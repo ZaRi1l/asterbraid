@@ -83,7 +83,9 @@ class TestOwnerFence(H.CoreCase):
         self.c_ok("add", "--id", "X", "--title", "x", "--criteria", "c", "--paths", "x/", env=env)
         self.c_ok("start", "A", "--pool", "implement", "--agent", "i", env=env)
         self.c_ok("submit", "D", cwd=wt_d, env=env)
-        self.c_ok("evidence", "C", "--verifier", "v1", "--verdict", "PASS", "--sha", sha_c, env=env)
+        # M1-EVID(E-EV-6): owner 취득 전(legacy) 배정에는 검증 토큰이 없다 → 펜스 아래에서 다시 배정해 토큰을 받는다
+        out = self.c_ok("start", "C", "--pool", "verify", "--agent", "v2", "--replace", "v1", env=env)
+        self.c_ok("evidence", "C", "--verifier", "v2", "--verdict", "PASS", "--sha", sha_c, env=H.verifier_env(env, out))
         self.c_ok("fail", "B", "--reason", "r", env=env)
         self.c_ok("priority", "A", "5", env=env)
         self.c_ok("handoff", "write", "A", "--file", str(note), env=env)
@@ -452,8 +454,8 @@ class TestNativeAgyHold(H.CoreCase):
         self.assertIn(E["USR-8"], self.c_refused("decide", "adopt", hold, env=menv))
         self.assertIn(E["USR-1"], self.c_refused("decide", "answer", hold, "--choice", "merge", env=menv))
         for v in ("v1", "v2"):
-            self.c_ok("start", "H", "--pool", "verify", "--agent", v, env=env)
-            self.c_ok("evidence", "H", "--verifier", v, "--verdict", "PASS", "--sha", sha, env=env)
+            out = self.c_ok("start", "H", "--pool", "verify", "--agent", v, env=env)
+            self.c_ok("evidence", "H", "--verifier", v, "--verdict", "PASS", "--sha", sha, env=H.verifier_env(env, out))
         self.assertEqual(self.state("H")["state"], "READY_TO_MERGE")
         code, status, out = self.integrate("H", env=env)
         self.assertEqual((code, status), (2, "REJECTED"), out)

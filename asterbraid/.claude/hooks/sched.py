@@ -34,6 +34,7 @@
   snapshot                     스냅샷(dashboard.json)을 다시 만든다
   submit ID                    (작업 worktree에서) 구현 제출 → VERIFYING. 담당 경로 밖 변경을 거부한다
   evidence ID --verifier V --verdict PASS|FAIL --sha SHA   독립 검증 증거 기록
+                               호출자 확인이 켜지면 배정 때 받은 검증 토큰을 ASTERBRAID_VERIFIER_TOKEN 또는 --token-file F로 준다
   fail / block / unblock / cancel ID                        재작업·보류·해제·취소(승인된 미리보기가 있으면 cancel --force)
   sync ID                      (작업 worktree에서) 통합 브랜치와 이전 작업 브랜치를 병합해 온다
   status [--json] / metrics    현황 / 소요 시간·실패율 등
@@ -414,11 +415,23 @@ def start_verify(st: dict, cfg: dict, t: dict, a) -> dict:
     """asterbraid 추가(e2e5 E5-2·E5-6·5-16): verifier를 제출된 커밋에 배정한다. 필요한 수보다 더 띄우지 않는다."""
     if t["state"] not in ("VERIFYING", "READY_TO_MERGE"):
         raise Refused(f"{t['id']}는 {t['state']} 상태다. 검증은 VERIFYING(제출 뒤)일 때 배정한다")
+    enf = enforced(st)
+    if enf:  # M1-EVID §5.6 E-1·E-2
+        report = worktree_report(t)
+        s, scope, commit = report.get("status"), report.get("scope"), report.get("commit")
+        if not ((s == "PASS" or (s == "SKIP" and report.get("cached"))) and scope == "full" and commit == t["head"]):
+            raise Refused(f"제출된 커밋 {str(t['head'])[:10]}의 전체 테스트 보고서(PASS, scope full)가 작업 worktree에 없다"
+                          f"(status={s}, scope={scope}, commit={str(commit)[:10]}). "
+                          "'verify.py --target <worktree> --force'를 먼저 실행한다")
+        if a.agent == t["agent"]:
+            raise Refused(f"{a.agent}는 이 작업의 구현자다. 검증은 다른 이름의 verifier에게 배정한다")
     t.setdefault("verifiers", [])
     if a.replace:
         old = [v for v in t["verifiers"] if v["sha"] == t["head"] and v["agent"] == a.replace and not v.get("replaced")]
         if not old:
             raise Refused(f"바꿀 verifier가 이 커밋에 배정돼 있지 않다: {a.replace}")
+        if enf and any(e["verifier"] == a.replace and e["sha"] == t["head"] for e in t["evidence"]):  # E-3
+            raise Refused(f"{a.replace}는 이 커밋에 이미 증거를 남겼다. 멈춘 verifier만 바꾼다")
         old[0]["replaced"] = a.agent
     names = assigned_verifiers(t)
     if a.agent in names:
@@ -426,9 +439,27 @@ def start_verify(st: dict, cfg: dict, t: dict, a) -> dict:
     if len(names) >= required_verifiers(cfg, t):
         raise Refused(f"{t['id']}에는 이미 verifier {len(names)}명({names})이 배정됐다(필요 {required_verifiers(cfg, t)}). "
                       "멈춘 verifier를 바꾸려면 --replace 이전이름")
-    t["verifiers"].append({"agent": a.agent, "sha": t["head"], "at": now()})
-    return with_handoff({**brief(t), "attempt": t["attempts"], "marker": marker(t["id"], "verify", t["attempts"]),
-                         "verifiers_assigned": assigned_verifiers(t), "required": required_verifiers(cfg, t)}, t)
+    entry = {"agent": a.agent, "sha": t["head"], "at": now()}
+    t["verifiers"].append(entry)
+    out = {**brief(t), "attempt": t["attempts"], "marker": marker(t["id"], "verify", t["attempts"]),
+           "verifiers_assigned": assigned_verifiers(t), "required": required_verifiers(cfg, t)}
+    if enf:  # E-4: 배정마다 1회 발급. 상태에는 해시만, 값은 이 출력에서 한 번만 보인다
+        token = secrets.token_urlsafe(32)
+        entry["token_sha256"] = secret_sha256(token)
+        out["verifier_token"] = token
+    return with_handoff(out, t)
+
+
+def worktree_report(t: dict) -> dict:
+    """작업 worktree의 verify 보고서(없음·손상 → {}). integrate의 test_report와 같은 읽기."""
+    wt = t.get("worktree")
+    if not wt or not Path(wt).is_dir():
+        return {}
+    try:
+        report = json.loads(verify.git_path(Path(wt), verify.REPORT_NAME).read_text(encoding="utf-8"))
+    except (OSError, ValueError, RuntimeError):
+        return {}
+    return report if isinstance(report, dict) else {}
 
 
 def cmd_done(a, root, cfg):
@@ -777,17 +808,45 @@ def cmd_evidence(a, root, cfg):
         if sha != t["head"] or actual != t["head"]:
             raise Refused(f"검증한 커밋 {sha[:10]}이 제출된 커밋 {str(t['head'])[:10]}(브랜치 현재 "
                           f"{str(actual)[:10]})과 다르다. 제출 뒤 브랜치가 바뀌었으면 다시 submit해야 한다")
-        if cfg["verify_assignment"] and a.verifier not in assigned_verifiers(t):
+        enf = enforced(st)  # M1-EVID §5.6 E-5: enforced면 설정(verify_assignment: false)과 무관하게 배정·토큰을 본다
+        if (cfg["verify_assignment"] or enf) and a.verifier not in assigned_verifiers(t):
             raise Refused(f"{a.verifier}는 이 커밋({sha[:10]})에 배정된 verifier가 아니다(배정: {assigned_verifiers(t)}). "
                           "manager가 `sched start ID --pool verify --agent 이름`으로 배정한 이름으로만 기록한다")
-        t["evidence"].append({"at": now(), "verifier": a.verifier, "verdict": a.verdict, "sha": sha,
-                              "scope": a.scope, "notes": a.notes, "criteria": criteria_version(t)})
+        entry = {"at": now(), "verifier": a.verifier, "verdict": a.verdict, "sha": sha,
+                 "scope": a.scope, "notes": a.notes, "criteria": criteria_version(t)}
+        if enf:
+            check_verifier_token(t, a, sha)
+            entry["token"] = "ok"
+            if a.verdict == "FAIL":  # E-6: 같은 커밋의 앞선 PASS는 이 FAIL로 무효
+                for e in t["evidence"]:
+                    if e["sha"] == sha and e["verdict"] == "PASS":
+                        e["void"] = True
+        t["evidence"].append(entry)
         if a.verdict == "FAIL":
             fail(cfg, t, f"verifier {a.verifier} FAIL: {a.notes}", kind="verify_fail")
         elif t["state"] == "VERIFYING" and len(valid_evidence(t)) >= required_verifiers(cfg, t):
             transition(t, "READY_TO_MERGE", "독립 검증 충족")
         return {"id": t["id"], "state": t["state"], "valid_pass": len(valid_evidence(t)),
                 "required": required_verifiers(cfg, t)}
+
+
+def check_verifier_token(t: dict, a, sha: str) -> None:
+    """M1-EVID §5.6 E-5(enforced): 이 이름·커밋의 배정 항목 토큰과 호출자가 준 토큰을 맞춘다. 값 인자(--token)는 없다."""
+    mine = [v for v in t.get("verifiers", []) if v["agent"] == a.verifier and v["sha"] == sha and not v.get("replaced")]
+    if not mine or not mine[-1].get("token_sha256"):
+        raise Refused(f"이 배정에는 검증 토큰이 없다(호출자 확인을 켜기 전 배정). manager가 "
+                      f"'start ID --pool verify --agent 새이름 --replace {a.verifier}'으로 다시 배정한다")
+    if a.token_file:
+        try:
+            value = Path(a.token_file).read_text(encoding="utf-8").strip()
+        except (OSError, ValueError):
+            raise Refused(f"검증 토큰 파일을 읽지 못했다: {a.token_file}")
+    else:
+        value = os.environ.get("ASTERBRAID_VERIFIER_TOKEN", "")
+    if not value:
+        raise Refused("검증 토큰이 필요하다(호출자 확인). 배정 때 받은 토큰을 ASTERBRAID_VERIFIER_TOKEN 또는 --token-file로 준다")
+    if not verifier_token_ok(mine[-1], value):
+        raise Refused(f"검증 토큰이 이 배정({a.verifier}, {sha[:10]})과 맞지 않다")
 
 
 def cmd_fail(a, root, cfg):
@@ -1743,7 +1802,7 @@ def main() -> int:
     cmd("submit", cmd_submit, ID)
     cmd("evidence", cmd_evidence, ID, (("--verifier",), {"required": True}),
         (("--verdict",), {"required": True, "choices": ["PASS", "FAIL"]}), (("--sha",), {"required": True}),
-        (("--scope",), {"default": ""}), (("--notes",), {"default": ""}))
+        (("--scope",), {"default": ""}), (("--notes",), {"default": ""}), (("--token-file",), {"default": ""}))
     cmd("fail", cmd_fail, ID, (("--reason",), {"required": True}))
     cmd("block", cmd_block, ID, (("--reason",), {"required": True}))
     cmd("unblock", cmd_unblock, ID, REASON, (("--reset-retries",), {"action": "store_true"}))

@@ -215,7 +215,7 @@ def valid_evidence(t: dict) -> list:
     versions, seen, out = {criteria_version(t), criteria_version(t, legacy=True)}, set(), []
     for e in t["evidence"]:
         if (e["verdict"] == "PASS" and e["sha"] == t.get("head") and e["criteria"] in versions
-                and e["verifier"] not in seen):
+                and e["verifier"] not in seen and not e.get("void")):  # M1-EVID(E-6): enforced FAIL이 무효로 한 PASS
             seen.add(e["verifier"])
             out.append(e)
     return out
@@ -473,6 +473,12 @@ def secret_sha256(value: str) -> str:
 
 def manager_token_ok(st: dict, value: str) -> bool:
     want = st.get("manager_token_sha256")
+    return bool(want and value) and hmac.compare_digest(secret_sha256(value), want)
+
+
+def verifier_token_ok(assignment: dict, value: str) -> bool:
+    """M1-EVID(E-5): 배정 항목의 토큰 해시와 주어진 토큰이 같은가(빈 값·해시 없음은 False)."""
+    want = assignment.get("token_sha256")
     return bool(want and value) and hmac.compare_digest(secret_sha256(value), want)
 
 

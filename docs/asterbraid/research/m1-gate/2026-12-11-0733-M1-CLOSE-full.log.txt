@@ -1,0 +1,16 @@
+suite python-unittest: running %USERPROFILE%\AppData\Roaming\uv\python\cpython-3.13-windows-x86_64-none\python.exe -m unittest discover -s tests -p test*.py
+suite python-unittest: PASS command=%USERPROFILE%\AppData\Roaming\uv\python\cpython-3.13-windows-x86_64-none\python.exe -m unittest discover -s tests -p test*.py exit=0 tests=374 time=425.84s
+suite legacy: running %USERPROFILE%\AppData\Roaming\uv\python\cpython-3.13-windows-x86_64-none\python.exe tests/legacy_mirror.py --set legacy --expect 218
+suite legacy: PASS command=%USERPROFILE%\AppData\Roaming\uv\python\cpython-3.13-windows-x86_64-none\python.exe tests/legacy_mirror.py --set legacy --expect 218 exit=0 tests=218 time=2240.33s
+suite core: running %USERPROFILE%\AppData\Roaming\uv\python\cpython-3.13-windows-x86_64-none\python.exe tests/legacy_mirror.py --set core
+suite core: PASS command=%USERPROFILE%\AppData\Roaming\uv\python\cpython-3.13-windows-x86_64-none\python.exe tests/legacy_mirror.py --set core exit=0 tests=117 time=1862.49s
+suite mod: running %USERPROFILE%\AppData\Roaming\uv\python\cpython-3.13-windows-x86_64-none\python.exe tests/mod_suite.py
+suite mod: PASS command=%USERPROFILE%\AppData\Roaming\uv\python\cpython-3.13-windows-x86_64-none\python.exe tests/mod_suite.py exit=0 tests=103 time=14.82s
+suite paseo-node-test: running C:\Program Files\nodejs\node.EXE integrations/paseo/test/run.ts %USERPROFILE%\AppData\Roaming\uv\python\cpython-3.13-windows-x86_64-none\python.exe
+suite paseo-node-test: PASS command=C:\Program Files\nodejs\node.EXE integrations/paseo/test/run.ts %USERPROFILE%\AppData\Roaming\uv\python\cpython-3.13-windows-x86_64-none\python.exe exit=0 tests=112 time=59.37s
+DEV-TESTS PASS (tier=full; python-unittest=PASS, legacy=PASS, core=PASS, mod=PASS, paseo-node-test=PASS; tests=924; 4602.87s)
+EXIT 0
+    | Ran 374 tests in 424.357s
+    | Ran 218 tests in 2239.550s
+    | Ran 117 tests in 1860.622s
+    | Ran 103 tests across 3 files. [10.96s]

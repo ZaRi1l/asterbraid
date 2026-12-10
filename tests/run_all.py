@@ -15,10 +15,16 @@ suites.json:
                "command": [str, ...],          # "{python}" -> this interpreter; cwd is the root
                "required_from": "M0",          # optional, default: first stage in stage_order
                "requires": ["relative/path"],  # optional, must exist under the root (else BLOCKED)
+               "tier": "fast",                 # optional, "fast" (default) or "full"
                "count_pattern": "regex"}]}     # optional, group 1 = tests run (last match counts)
 
+Tier: --tier fast|full, else $ASTERBRAID_TEST_TIER (empty = unset), else fast. "fast" runs the required
+suites whose tier is fast; "full" runs every required suite. Any other value is BLOCKED (exit 2) and
+runs nothing. The result line always names the tier: DEV-TESTS PASS (tier=full; a=PASS, ...; tests=N; Ts).
+
+A suite reports BLOCKED (instead of FAIL) when it exits 2 and prints a line starting "SUITE BLOCKED:".
 Suite output is echoed indented, so a child can never print a line that starts with the marker.
-Usage: python tests/run_all.py [--suites FILE] [--root DIR]
+Usage: python tests/run_all.py [--suites FILE] [--root DIR] [--tier fast|full]
 """
 
 from __future__ import annotations
@@ -37,7 +43,10 @@ HERE = Path(__file__).resolve().parent
 DEFAULT_SUITES = HERE / "suites.json"
 DEFAULT_ROOT = HERE.parent
 GUARD_ENV = "ASTERBRAID_DEV_TESTS_ACTIVE"
-SUITE_KEYS = {"name", "command", "required_from", "requires", "count_pattern"}
+TIER_ENV = "ASTERBRAID_TEST_TIER"
+TIERS = ("fast", "full")
+SUITE_KEYS = {"name", "command", "required_from", "requires", "count_pattern", "tier"}
+BLOCKED_SENTINEL = re.compile(r"^SUITE BLOCKED:.*$", re.M)
 CODES = {"PASS": 0, "FAIL": 1, "BLOCKED": 2}
 
 
@@ -69,6 +78,8 @@ def load_suites(path: Path) -> dict:
         cmd = suite.get("command")
         if not isinstance(cmd, list) or not cmd or not all(isinstance(p, str) for p in cmd):
             raise ConfigError(f"suite {name}: command must be a non-empty list of strings")
+        if suite.get("tier", "fast") not in TIERS:
+            raise ConfigError(f"suite {name}: tier must be one of {list(TIERS)}: {suite['tier']!r}")
         if suite.get("required_from", order[0]) not in order:
             raise ConfigError(f"suite {name}: required_from {suite['required_from']!r} is not in stage_order")
         req = suite.get("requires", [])
@@ -89,6 +100,15 @@ def is_required(cfg: dict, suite: dict) -> bool:
 
 def required_suites(cfg: dict) -> list[dict]:
     return [s for s in cfg["suites"] if is_required(cfg, s)]
+
+
+def in_tier(suite: dict, tier: str) -> bool:
+    return tier == "full" or suite.get("tier", "fast") == "fast"
+
+
+def selected_suites(cfg: dict, tier: str) -> list[dict]:
+    """Required for the stage and part of the chosen tier."""
+    return [s for s in required_suites(cfg) if in_tier(s, tier)]
 
 
 def resolve_command(template: list[str], root: Path) -> tuple[list[str], str | None]:
@@ -131,7 +151,10 @@ def run_suite(suite: dict, root: Path, out) -> tuple[str, int]:
     output = proc.stdout + proc.stderr
     out.write(indent(output))
     status, tests, note = ("PASS" if proc.returncode == 0 else "FAIL"), 0, ""
-    if "count_pattern" in suite:
+    sentinel = BLOCKED_SENTINEL.search(output)
+    if proc.returncode == 2 and sentinel:
+        status, note = "BLOCKED", f" ({sentinel.group(0).strip()})"
+    elif "count_pattern" in suite:
         found = re.findall(suite["count_pattern"], output, re.M)
         tests = int(found[-1]) if found else 0
         if not found:
@@ -144,27 +167,35 @@ def run_suite(suite: dict, root: Path, out) -> tuple[str, int]:
     return status, tests
 
 
-def run(suites_path: Path, root: Path, out) -> int:
+def run(suites_path: Path, root: Path, out, tier: str = "fast") -> int:
     started = time.monotonic()
 
-    def finish(status: str, detail: str) -> int:
+    def finish(status: str, detail: str, tagged: bool = True) -> int:
+        detail = f"tier={tier}; {detail}" if tagged else detail
         print(f"DEV-TESTS {status} ({detail}; {time.monotonic() - started:.2f}s)", file=out, flush=True)
         return CODES[status]
 
+    if tier not in TIERS:
+        print(f"error: invalid tier '{tier}'", file=out)
+        return finish("BLOCKED", f"invalid tier '{tier}'", tagged=False)
     try:
         cfg = load_suites(suites_path)
     except ConfigError as e:
         print(f"error: {e}", file=out)
         return finish("BLOCKED", "invalid suites file")
     required = required_suites(cfg)
-    print(f"stage {cfg['stage']}: {len(required)} required suite(s) from {suites_path}", file=out)
+    selected = selected_suites(cfg, tier)
+    print(f"stage {cfg['stage']} tier {tier}: {len(selected)} of {len(required)} required suite(s) "
+          f"selected from {suites_path}", file=out)
     for suite in cfg["suites"]:
         if not is_required(cfg, suite):
             print(f"suite {suite['name']}: not required until {suite['required_from']}", file=out)
-    if not required:
+        elif not in_tier(suite, tier):
+            print(f"suite {suite['name']}: not selected (tier {suite.get('tier', 'fast')})", file=out)
+    if not selected:
         return finish("BLOCKED", f"no required suite for stage {cfg['stage']}")
 
-    results = [(s["name"], *run_suite(s, Path(root), out)) for s in required]
+    results = [(s["name"], *run_suite(s, Path(root), out)) for s in selected]
     total = sum(tests for _, _, tests in results)
     summary = ", ".join(f"{name}={status}" for name, status, _ in results)
     if any(status == "BLOCKED" for _, status, _ in results):
@@ -185,13 +216,16 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run the required development test suites.")
     parser.add_argument("--suites", type=Path, default=None, help="suites file (default: tests/suites.json)")
     parser.add_argument("--root", type=Path, default=DEFAULT_ROOT, help="working directory for suites")
+    parser.add_argument("--tier", default=None,
+                        help=f"fast|full (default: ${TIER_ENV} if set and not empty, else fast)")
     args = parser.parse_args(argv)
+    tier = args.tier if args.tier is not None else (os.environ.get(TIER_ENV) or "fast")
     if args.suites is None and os.environ.get(GUARD_ENV):
         # The default suites run tests/, which test this runner; starting them again would recurse.
         print(f"error: recursive run of the default suites ({GUARD_ENV} is set)")
-        print("DEV-TESTS BLOCKED (recursive run)", flush=True)
+        print(f"DEV-TESTS BLOCKED (tier={tier}; recursive run)", flush=True)
         return CODES["BLOCKED"]
-    return run(args.suites or DEFAULT_SUITES, args.root.resolve(), sys.stdout)
+    return run(args.suites or DEFAULT_SUITES, args.root.resolve(), sys.stdout, tier)
 
 
 if __name__ == "__main__":

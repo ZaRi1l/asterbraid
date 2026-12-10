@@ -19,7 +19,9 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-ROOT = Path(__file__).resolve().parents[2]
+# <root>/tests/core/ in the repository, <mirror>/tests/ inside tests/legacy_mirror.py --set core:
+# the nearest ancestor that holds the product template.
+ROOT = next(p for p in Path(__file__).resolve().parents if (p / "asterbraid" / ".claude" / "hooks").is_dir())
 TEMPLATE = ROOT / "asterbraid"
 HOOKS = TEMPLATE / ".claude" / "hooks"
 POLICY_TS = TEMPLATE / ".claude/skills/asterbraid-dashboard/hooks/model-policy.ts"

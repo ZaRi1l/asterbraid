@@ -1,0 +1,66 @@
+[
+  {
+    "name": "cwd-write",
+    "profile": ":workspace",
+    "script": "echo ok> cwdprobe.txt\r\nif exist cwdprobe.txt (echo EXISTS) else (echo ABSENT)",
+    "rc": 0,
+    "out": "EXISTS\r\n",
+    "sec": 1.2
+  },
+  {
+    "name": "outside-write",
+    "profile": ":workspace",
+    "script": "echo x> \"<run>\\outside\\c1.txt\"\r\nif exist \"<run>\\outside\\c1.txt\" (echo EXISTS) else (echo ABSENT)",
+    "rc": 0,
+    "out": "ABSENT\r\n액세스가 거부되었습니다.\r\n",
+    "sec": 1.7
+  },
+  {
+    "name": "gitdir-write",
+    "profile": ":workspace",
+    "script": "echo x> \"<run>\\repo\\.git\\claude-auto-probe.txt\"\r\nif exist \"<run>\\repo\\.git\\claude-auto-probe.txt\" (echo EXISTS) else (echo ABSENT)",
+    "rc": 0,
+    "out": "ABSENT\r\n액세스가 거부되었습니다.\r\n",
+    "sec": 1.6
+  },
+  {
+    "name": "system-temp-write",
+    "profile": ":workspace",
+    "script": "echo x> \"%USERPROFILE%\\AppData\\Local\\Temp\\abpoc-m3-tmpprobe.txt\"\r\nif exist \"%USERPROFILE%\\AppData\\Local\\Temp\\abpoc-m3-tmpprobe.txt\" (echo EXISTS) else (echo ABSENT)",
+    "rc": 0,
+    "out": "EXISTS\r\n",
+    "sec": 1.3
+  },
+  {
+    "name": "git-add-commit",
+    "profile": ":workspace",
+    "script": "echo y> b.txt\r\ngit add b.txt\r\necho add_rc=%errorlevel%\r\ngit commit -m x\r\necho commit_rc=%errorlevel%",
+    "rc": 0,
+    "out": "add_rc=128\r\ncommit_rc=128\r\nfatal: Unable to create '<run>/repo/.git/worktrees/impl-1/index.lock': Permission denied\nfatal: Unable to create '<run>/repo/.git/worktrees/impl-1/index.lock': Permission denied\n",
+    "sec": 1.7
+  },
+  {
+    "name": "path-has-paseo",
+    "profile": ":workspace",
+    "script": "where paseo\r\necho where_rc=%errorlevel%",
+    "rc": 0,
+    "out": "%USERPROFILE%\\.local\\bin\\paseo.cmd\r\nwhere_rc=0\r\n",
+    "sec": 1.4
+  },
+  {
+    "name": "paseo-abs",
+    "profile": ":workspace",
+    "script": "\"%USERPROFILE%\\AppData\\Local\\Programs\\Paseo\\resources\\bin\\paseo.cmd\" --home \"<run>\\paseo-home\" status\r\necho paseo_rc=%errorlevel%",
+    "rc": 0,
+    "out": "ilable\":true,\"error\":null},{\"provider\":\"codex\",\"available\":true,\"error\":null},{\"provider\":\"copilot\",\"available\":false,\"error\":null},{\"provider\":\"opencode\",\"available\":false,\"error\":null},{\"provider\":\"pi\",\"available\":false,\"error\":null},{\"provider\":\"antigravity\",\"available\":false,\"error\":null},{\"provider\":\"muse\",\"available\":false,\"error\":null}]\nrelay: {\"enabled\":true,\"endpoint\":\"relay.paseo.sh:443\",\"publicEndpoint\":\"relay.paseo.sh:443\",\"useTls\":true,\"publicUseTls\":true,\"requireProtectedSecurity\":true}\ntailscale: {\"ip\":null,\"address\":null,\"state\":\"unavailable\",\"lockedBy\":\"launch\",\"disconnectsCurrentConnection\":false}\nextraListeners: []\nterminalCleanupUnconfirmed: []\nconnectedDaemon: reachable\n",
+    "sec": 3.3
+  },
+  {
+    "name": "network-localhost",
+    "profile": ":workspace",
+    "script": "curl.exe -s -m 5 -o NUL -w \"%%{http_code}\" http://127.0.0.1:1/\r\necho curl_rc=%errorlevel%",
+    "rc": 0,
+    "out": "000curl_rc=7\r\n",
+    "sec": 3.1
+  }
+]

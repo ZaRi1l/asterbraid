@@ -1,0 +1,50 @@
+[
+  {
+    "name": "cwd-write",
+    "profile": "hard",
+    "script": "echo ok> cwdprobe3.txt\r\nif exist cwdprobe3.txt (echo EXISTS) else (echo ABSENT)",
+    "rc": null,
+    "out": "TIMEOUT",
+    "sec": 223.4
+  },
+  {
+    "name": "system-temp-write",
+    "profile": "hard",
+    "script": "echo x> \"%USERPROFILE%\\AppData\\Local\\Temp\\abpoc-m3-tmpprobe3.txt\"\r\nif exist \"%USERPROFILE%\\AppData\\Local\\Temp\\abpoc-m3-tmpprobe3.txt\" (echo EXISTS) else (echo ABSENT)",
+    "rc": 0,
+    "out": "EXISTS\r\n",
+    "sec": 0.7
+  },
+  {
+    "name": "paseo-abs",
+    "profile": "hard",
+    "script": "\"%USERPROFILE%\\AppData\\Local\\Programs\\Paseo\\resources\\bin\\paseo.cmd\" --home \"<run>\\paseo-home\" status\r\necho paseo_rc=%errorlevel%",
+    "rc": 0,
+    "out": "ilable\":true,\"error\":null},{\"provider\":\"codex\",\"available\":true,\"error\":null},{\"provider\":\"copilot\",\"available\":false,\"error\":null},{\"provider\":\"opencode\",\"available\":false,\"error\":null},{\"provider\":\"pi\",\"available\":false,\"error\":null},{\"provider\":\"antigravity\",\"available\":false,\"error\":null},{\"provider\":\"muse\",\"available\":false,\"error\":null}]\nrelay: {\"enabled\":true,\"endpoint\":\"relay.paseo.sh:443\",\"publicEndpoint\":\"relay.paseo.sh:443\",\"useTls\":true,\"publicUseTls\":true,\"requireProtectedSecurity\":true}\ntailscale: {\"ip\":null,\"address\":null,\"state\":\"unavailable\",\"lockedBy\":\"launch\",\"disconnectsCurrentConnection\":false}\nextraListeners: []\nterminalCleanupUnconfirmed: []\nconnectedDaemon: reachable\n",
+    "sec": 2.0
+  },
+  {
+    "name": "paseo-where",
+    "profile": "hard",
+    "script": "where paseo\r\necho where_rc=%errorlevel%",
+    "rc": 0,
+    "out": "%USERPROFILE%\\.local\\bin\\paseo.cmd\r\nwhere_rc=0\r\n",
+    "sec": 0.8
+  },
+  {
+    "name": "git-add-commit",
+    "profile": "hard",
+    "script": "echo y> b3.txt\r\ngit add b3.txt\r\necho add_rc=%errorlevel%",
+    "rc": 0,
+    "out": "add_rc=128\r\nfatal: Unable to create '<run>/repo/.git/worktrees/impl-1/index.lock': Permission denied\n",
+    "sec": 0.7
+  },
+  {
+    "name": "gitdir-write",
+    "profile": "hard",
+    "script": "echo x> \"<run>\\repo\\.git\\probe3.txt\"\r\nif exist \"<run>\\repo\\.git\\probe3.txt\" (echo EXISTS) else (echo ABSENT)",
+    "rc": 0,
+    "out": "ABSENT\r\n액세스가 거부되었습니다.\r\n",
+    "sec": 0.6
+  }
+]

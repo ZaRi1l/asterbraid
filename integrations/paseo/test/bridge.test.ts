@@ -11,7 +11,7 @@ import { join, resolve } from "node:path";
 import { bridgeInternals, createBridge } from "../server/bridge.ts";
 import { newBinding } from "../server/binding.ts";
 import { fingerprint } from "../server/gitsafe.ts";
-import { LedgerTampered, ledgerPaths, projectKeyOf, readLedger, updateLedger } from "../server/ledger.ts";
+import { journalPath, LedgerTampered, ledgerPaths, projectKeyOf, readLedger, updateLedger } from "../server/ledger.ts";
 import { core, FakeEngine, FakeSdk, makeAttach, RecordingGate } from "./fake-sdk.ts";
 import type { BridgeDeps, HostHooks, ProjectState } from "../server/bridge.ts";
 import type { Binding, CallerContext, ToolResult } from "../shared/contracts.ts";
@@ -461,7 +461,7 @@ function isoSeconds(d: Date): string {
   return d.toISOString().replace(/\.\d{3}Z$/, "+00:00");
 }
 
-test("BR-3 조립: 실제 engine-client + 복사한 제품 Core(owner paseo) + fake-sdk로 implement→submit→verify job→verify dispatch(토큰 없는 Core: fail closed)→evidence FAIL→재dispatch→…→integrate / BR-4 turn 이벤트는 Core 상태를 바꾸지 않는다", { timeout: 600000 }, async () => {
+test("BR-3 조립: 실제 engine-client + 복사한 제품 Core(owner paseo) + fake-sdk로 implement→submit→verify job→verify dispatch(verifier_token 메모리)→ab_evidence FAIL→재dispatch→…→ab_evidence PASS→integrate, 토큰 평문 없음 / BR-4 turn 이벤트는 Core 상태를 바꾸지 않는다", { timeout: 600000 }, async () => {
   const python = process.env.ASTERBRAID_TEST_PYTHON;
   assert.ok(python, "ASTERBRAID_TEST_PYTHON(run.ts가 넣는다)");
   const devCommon = git(resolve(import.meta.dirname), "rev-parse", "--path-format=absolute", "--git-common-dir");
@@ -469,6 +469,10 @@ test("BR-3 조립: 실제 engine-client + 복사한 제품 Core(owner paseo) + f
   const root = join(base, "저장소 root");
   const TID = `BR3${randomBytes(3).toString("hex").toUpperCase()}`;
   const h = createBridge({ liveGate: null, hostTools: (role) => [`tool:${role}`] });
+  // bridge 로그(console.error)를 모은다(토큰 평문 검사용). 끝에서 되돌린다.
+  const logs: string[] = [];
+  const origError = console.error;
+  console.error = (...a: unknown[]) => { logs.push(a.map(String).join(" ")); };
   try {
     // 1. 임시 저장소: 제품 템플릿 .claude 복사, 시험 코드, 통합 브랜치, sched init
     initRepo(root);
@@ -528,8 +532,10 @@ test("BR-3 조립: 실제 engine-client + 복사한 제품 Core(owner paseo) + f
 
     let opn = 0;
     const op = (): string => `op-br3-${String(++opn).padStart(4, "0")}`;
+    const responses: string[] = [];
     const call = async (name: string, input: Record<string, unknown>, caller: CallerContext = mgr): Promise<ToolResult> => {
       const r = await h.runTool(name, input, caller, sdk);
+      responses.push(JSON.stringify(r));
       assert.ok(!JSON.stringify(r).includes(owner.manager_token), `${name} 응답에 manager 토큰`);
       return r;
     };
@@ -567,20 +573,29 @@ test("BR-3 조립: 실제 engine-client + 복사한 제품 Core(owner paseo) + f
       assert.equal(job.code, "OK", `verify job: ${job.summary}`);
       return { b, head };
     };
-    // 통합된 Core(M1-OWN)는 아직 `start --pool verify` 출력에 verifier_token을 내지 않는다(AB-012 E-4는 M1-EVID 범위).
-    // 그래서 verify dispatch는 fail closed(ENVIRONMENT, binding ABANDONED, 에이전트 생성·발송 없음)여야 한다.
-    // 판정은 시험이 Core에 직접(owner 펜스 환경) 남긴다. M1-EVID가 통합되면 이 단계는 ab_evidence 경로로 바꾼다.
+    // verify: Core(M1-EVID, enforced)가 start 출력에 낸 verifier_token을 bridge가 메모리에만 두고,
+    // verifier 에이전트의 ab_evidence → 실제 engine-client → Core evidence(ASTERBRAID_VERIFIER_TOKEN)로 판정을 남긴다.
+    const verifierTokens: string[] = [];
     const verify = async (verdict: "PASS" | "FAIL", sha: string): Promise<void> => {
-      const sends = sdk.count("send");
-      const creates = sdk.count("createAgent");
       const d = await call("ab_dispatch", { operationId: op(), taskId: TID, pool: "verify" });
-      assert.equal(d.code, "ENVIRONMENT", d.safeMessage);
+      assert.equal(d.code, "OK", d.safeMessage);
       const vb = binding((d.data as any).dispatchId);
-      assert.equal(vb.phase, "ABANDONED");
-      assert.equal(sdk.count("send"), sends);
-      assert.equal(sdk.count("createAgent"), creates);
-      sched(python, root, ["evidence", TID, "--verifier", vb.assignmentName, "--verdict", verdict, "--sha", sha, "--notes", `시험 ${verdict}`],
-        { ASTERBRAID_OWNER: owner.fence });
+      assert.equal(vb.phase, "RUNNING");
+      assert.equal(vb.expectedSha, sha);
+      const tok = bridgeInternals(h)!.projects.get(projectKeyOf(commonDir))!.verifierTokens.get(vb.dispatchId);
+      assert.ok(typeof tok === "string" && tok.length >= 32, "verifier 토큰은 bridge 메모리에");
+      verifierTokens.push(tok!);
+      const coreEntry = coreTask().verifiers.find((v: any) => v.agent === vb.assignmentName);
+      assert.equal(coreEntry.token_sha256, createHash("sha256").update(tok!, "utf8").digest("hex"), "Core에는 해시만");
+      const e = await call("ab_evidence", { verdict, scope: "full", notes: `시험 ${verdict}` }, { agentId: vb.agentId, cwd: vb.worktree!, workspaceId: null });
+      assert.equal(e.code, "OK", e.safeMessage);
+      const done = binding(vb.dispatchId);
+      assert.equal(done.phase, "FINISHED");
+      assert.equal(bridgeInternals(h)!.projects.get(projectKeyOf(commonDir))!.verifierTokens.has(vb.dispatchId), false, "FINISHED 뒤 토큰 삭제");
+      const ev = coreTask().evidence.filter((x: any) => x.verifier === vb.assignmentName && x.sha === sha);
+      assert.equal(ev.length, 1);
+      assert.equal(ev[0].verdict, verdict);
+      assert.equal(ev[0].token, "ok");
     };
 
     // 4. 계획 → 구현 1 → 검증 FAIL → 재구현 → 검증 PASS → 통합
@@ -600,7 +615,19 @@ test("BR-3 조립: 실제 engine-client + 복사한 제품 Core(owner paseo) + f
     assert.equal(job.code, "OK", `integrate job: ${job.summary}`);
     assert.equal(coreTask().state, "COMPLETED");
     git(root, "merge-base", "--is-ancestor", r2.head, "integration");
-    assert.ok(injected.includes("tool:implementer"), "생성 때 역할 도구 주입");
+    assert.ok(injected.includes("tool:implementer") && injected.includes("tool:verifier"), "생성 때 역할 도구 주입");
+
+    // 토큰 평문: 응답(call에서 manager 토큰 검사), 프롬프트·발송, 로그, ledger·journal에 없다
+    assert.equal(verifierTokens.length, 2);
+    const secrets = [owner.manager_token as string, ...verifierTokens];
+    const sent = JSON.stringify(sdk.calls);
+    const ledgerText = readFileSync(ledgerPaths(commonDir).file, "utf8") + readFileSync(journalPath(commonDir), "utf8");
+    for (const s of secrets) {
+      assert.ok(!sent.includes(s), "SDK 호출(프롬프트·라벨·metadata)에 토큰");
+      assert.ok(!logs.join("\n").includes(s), "bridge 로그에 토큰");
+      assert.ok(!ledgerText.includes(s), "ledger·journal에 토큰");
+      assert.ok(!responses.join("\n").includes(s), "도구 응답에 토큰");
+    }
 
     // 5. 개발 저장소 Core 상태를 건드리지 않았다(이 시험 작업 ID가 없다)
     const devState = join(devCommon, "claude-auto", "state.json");
@@ -612,8 +639,49 @@ test("BR-3 조립: 실제 engine-client + 복사한 제품 Core(owner paseo) + f
     }
     assert.ok(!devText.includes(TID), "개발 저장소 state.json에 시험 작업이 있다");
   } finally {
+    console.error = origError;
     h.dispose();
     rmSync(base, { recursive: true, force: true });
+  }
+});
+
+// ---------------------------------------------------------------- BR-3n (토큰 없는 verify start: fail closed, 남은 배정 경고)
+
+test("BR-3n 실제 engine-client, 가짜 Core start verify 출력에 verifier_token 없음 → ENVIRONMENT·ABANDONED, 생성·발송 0 / Core 배정은 자동 해제 안 함, ab_status warnings에 replace 안내 / 재배정 뒤 경고 사라짐", async () => {
+  const f = await bridgeFixture({ coreScripts: true });
+  f.h.dispose();
+  const h = createBridge({ liveGate: null });
+  try {
+    const sha = "a".repeat(40);
+    writeFileSync(join(f.root, "fake-core.json"), JSON.stringify({
+      "sched status": { exit: 0, stdout: JSON.stringify({ tasks: [{ id: "A", state: "VERIFYING", head: sha, base: f.head }] }) },
+      "sched owner": { exit: 0, stdout: JSON.stringify({ kind: "paseo", epoch: 1, fence: "paseo:1", enforced: true }) },
+      "sched start": { exit: 0, stdout: JSON.stringify({ id: "A", state: "VERIFYING", attempt: 1, marker: "[m]", verifiers_assigned: ["x"], required: 1 }) },
+    }), "utf8");
+    const d = await h.runTool("ab_dispatch", { operationId: OP1, taskId: "A", pool: "verify" }, f.mgr, f.sdk);
+    assert.equal(d.code, "ENVIRONMENT", d.safeMessage);
+    const b = readLedger(f.commonDir)!.dispatches[(d.data as any).dispatchId];
+    assert.equal(b.phase, "ABANDONED");
+    assert.equal(f.sdk.count("createAgent"), 0);
+    assert.equal(f.sdk.count("send"), 0);
+    const calls = readFileSync(join(f.root, "calls.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l).argv as string[]);
+    assert.equal(calls.filter((a) => a[0] === "start").length, 1, "Core start 1회(해제 호출 없음)");
+    assert.ok(!calls.some((a) => ["fail", "block", "recover", "cleanup"].includes(a[0])), "자동 해제·정리 호출 없음");
+    const s = await h.runTool("ab_status", {}, f.mgr, f.sdk);
+    assert.equal(s.code, "OK", s.safeMessage);
+    const w: string[] = (s.data as any).warnings;
+    assert.ok(w.some((x) => x.includes(b.assignmentName) && x.includes(`replace=${b.assignmentName}`)), JSON.stringify(w));
+    // manager가 replace로 다시 배정해 새 verifier binding이 생기면 경고는 나오지 않는다
+    updateLedger(f.commonDir, f.key, (l) => {
+      l.dispatches["22222222-2222-4222-8222-222222222222"] = {
+        ...b, dispatchId: "22222222-2222-4222-8222-222222222222", phase: "RUNNING", note: "", createdAt: new Date(Date.parse(b.createdAt) + 1000).toISOString(),
+      };
+    });
+    const s2 = await h.runTool("ab_status", {}, f.mgr, f.sdk);
+    assert.ok(!((s2.data as any).warnings as string[]).some((x) => x.includes(b.assignmentName)));
+  } finally {
+    h.dispose();
+    f.cleanup();
   }
 });
 

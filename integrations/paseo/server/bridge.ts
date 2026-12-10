@@ -12,7 +12,7 @@ import { loadRoleConfig } from "./role-config.ts";
 import { isTerminal } from "./binding.ts";
 import { LedgerBusy, LedgerCorrupt, LedgerTampered, ledgerWarnings, normPath, projectKeyOf, readLedger, updateLedger } from "./ledger.ts";
 import { consumeAttach } from "./attach.ts";
-import { argsSha, dispatch, message } from "./dispatch.ts";
+import { argsSha, dispatch, leftoverWarnings, message } from "./dispatch.ts";
 import { createMutex, flushWake, handleTurnAfter, queueWake, setPhase } from "./events.ts";
 import { reconcileBody } from "./reconcile.ts";
 import { prepareImplWorktree, prepareVerifyCheckout, removeVerifyCheckout } from "./worktree.ts";
@@ -299,7 +299,7 @@ export function createBridge(deps: BridgeDeps = {}): HostHooks {
       ledger(): LedgerView {
         try {
           const l = readLedger(p.commonDir);
-          return l ? { state: "ok", ledger: l, warnings: ledgerWarnings(l) } :{ state: "missing", ledger: null };
+          return l ? { state: "ok", ledger: l, warnings: [...ledgerWarnings(l), ...leftoverWarnings(l)] } :{ state: "missing", ledger: null };
         } catch (e) {
           if (e instanceof LedgerCorrupt) return { state: "corrupt", ledger: null };
           if (e instanceof LedgerTampered) return { state: "tampered", ledger: null };

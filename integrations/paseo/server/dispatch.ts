@@ -7,7 +7,7 @@ import { findTask, newBinding, resumeStep } from "./binding.ts";
 import { canonicalJson, readLedger, updateLedger } from "./ledger.ts";
 import { setPhase } from "./events.ts";
 import { reconcileOne, statusCache } from "./reconcile.ts";
-import type { Binding, DispatchPhase, DispatchPool, ResultCode, ToolResult } from "../shared/contracts.ts";
+import type { Binding, DispatchPhase, DispatchPool, Ledger, ResultCode, ToolResult } from "../shared/contracts.ts";
 import type { Runtime } from "./events.ts";
 import type { ResumeStep } from "./binding.ts";
 
@@ -42,6 +42,20 @@ function current(rt: Runtime, id: string): Binding {
   const b = readLedger(rt.p.commonDir)?.dispatches[id];
   if (!b) throw new Error(`binding 없음: ${id}`);
   return b;
+}
+
+export const NO_VERIFIER_TOKEN = "verifier 토큰 없음";
+
+/**
+ * Core start 뒤 토큰이 없어 버린 verifier binding → Core에 남은 verify 배정 경고(사람용, 비밀 없음).
+ * 같은 작업에 더 나중에 만든 버리지 않은 verifier binding이 있으면(재배정됨) 내지 않는다.
+ */
+export function leftoverWarnings(l: Ledger): string[] {
+  const all = Object.values(l.dispatches);
+  return all
+    .filter((b) => b.role === "verifier" && b.phase === "ABANDONED" && b.note === NO_VERIFIER_TOKEN)
+    .filter((b) => !all.some((x) => x.role === "verifier" && x.taskId === b.taskId && x.phase !== "ABANDONED" && x.createdAt > b.createdAt))
+    .map((b) => `${b.taskId}: verify 배정 ${b.assignmentName}이 Core에 남았다(토큰 없음으로 버림, 자동 해제 안 함). manager가 ab_dispatch replace=${b.assignmentName}로 재배정한다`);
 }
 
 /** start 출력에서 프롬프트에 넘길 것만 남긴다(verifier_token 제거). */
@@ -110,7 +124,9 @@ export async function dispatch(rt: Runtime, input: DispatchInput): Promise<ToolR
   if (role === "verifier") {
     const tok = sj.verifier_token;
     if (typeof tok !== "string" || tok.length === 0) {
-      await setPhase(rt, dispatchId, "ABANDONED", "verifier 토큰 없음");
+      // Core start는 성공했으므로 verify 배정은 Core에 남는다. V0.1은 자동 해제하지 않는다(D-49 노트):
+      // ab_status warnings(leftoverWarnings)로 보이고, manager가 ab_dispatch replace=<이 배정 이름>으로 재배정한다.
+      await setPhase(rt, dispatchId, "ABANDONED", NO_VERIFIER_TOKEN);
       return saveResult(rt, opId, result(rt, "ENVIRONMENT", { dispatchId }, opId, "호출자 확인이 꺼져 있다(owner가 paseo가 아님)"));
     }
     rt.p.verifierTokens.set(dispatchId, tok);

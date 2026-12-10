@@ -1,0 +1,12 @@
+{
+    "_comment": "Development test suites run by tests/run_all.py. Raise 'stage' as milestones land; a suite whose required_from stage is reached must exist and pass (missing tools -> BLOCKED).",
+    "stage": "M0",
+    "stage_order": ["M0", "M1", "M2", "M3", "M4", "M5"],
+    "suites": [
+        {
+            "name": "python-unittest",
+            "command": ["{python}", "-m", "unittest", "discover", "-s", "tests", "-p", "test*.py"],
+            "count_pattern": "^Ran (\\d+) tests? in "
+        }
+    ]
+}

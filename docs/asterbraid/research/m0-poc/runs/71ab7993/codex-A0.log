@@ -1,0 +1,24 @@
+{
+  "workspace": {
+    "ok": true,
+    "data": {
+      "workspaceId": "wks_d68f7623bc253a77",
+      "cwd": "<run>\\wt\\impl-1"
+    },
+    "error": null,
+    "timed_out": false,
+    "name": "00033-open_workspace.json"
+  },
+  "create": {
+    "ok": true,
+    "data": {
+      "agentId": "ea8582cc-a364-4bcd-89d2-0626bbbef4ab",
+      "workspaceId": "wks_d68f7623bc253a77",
+      "cwd": "<run>\\wt\\impl-1"
+    },
+    "error": null,
+    "timed_out": false,
+    "name": "00034-create_agent.json"
+  },
+  "turns": []
+}

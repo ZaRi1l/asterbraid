@@ -1,0 +1,53 @@
+rc=2
+report={
+  "status": "FAIL",
+  "started_at": "2026-12-10T14:36:23+09:00",
+  "event": "manual",
+  "agent_type": null,
+  "agent_id": null,
+  "hook_cwd": null,
+  "stop_hook_active": false,
+  "config": "<run>\\repo\\.claude\\hooks\\verify.config.json",
+  "worktree": "<run>\\wt\\impl-1",
+  "linked_worktree": true,
+  "branch": "task/poc-1",
+  "commit": "31828be3219d2afd98fba86b24eeae4061ae8795",
+  "command": "PYTHONDONTWRITEBYTECODE=1 PYTHONPYCACHEPREFIX=.no-pycache %USERPROFILE%\\AppData\\Roaming\\uv\\python\\cpython-3.13-windows-x86_64-none\\python.exe -m unittest",
+  "scope": "full",
+  "warnings": [],
+  "target_requested": "<run>\\wt\\impl-1",
+  "target_source": "--target",
+  "main_checkout": "<run>\\repo",
+  "base_commit": null,
+  "uncommitted_changes": [],
+  "committed_changes": [],
+  "python": "%USERPROFILE%\\AppData\\Roaming\\uv\\python\\cpython-3.13-windows-x86_64-none\\python.exe",
+  "fingerprint": "[REDACTED-LONG]",
+  "test_returncode": 1,
+  "log_path": "<run>\\repo\\.git\\worktrees\\impl-1\\claude-verify-last.log",
+  "exit_code": 2,
+  "loop_guard_applied": false,
+  "reason": "full test command in 2s, exit 1, target <run>\\wt\\impl-1 (branch task/poc-1)\nF\n======================================================================\nFAIL: test_add (tests.test_smoke.SmokeTest.test_add)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"<run>\\wt\\impl-1\\tests\\test_smoke.py\", line 8, in test_add\n    self.assertEqual(add(2, 3), 6)\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^\nAssertionError: 5 != 6\n\n----------------------------------------------------------------------\nRan 1 test in 0.005s\n\nFAILED (failures=1)\nFull log: <run>\\repo\\.git\\worktrees\\impl-1\\claude-verify-last.log",
+  "summary": null,
+  "finished_at": "2026-12-10T14:36:28+09:00",
+  "duration_s": 4.2
+}
+[verify] event=manual agent=- target=<run>\wt\impl-1 (--target) branch=task/poc-1 head=31828be321 linked-worktree
+[verify] running: %USERPROFILE%\AppData\Roaming\uv\python\cpython-3.13-windows-x86_64-none\python.exe -m unittest (cwd=<run>\wt\impl-1, timeout=240s)
+[verify] FAIL: full test command in 2s, exit 1, target <run>\wt\impl-1 (branch task/poc-1)
+F
+======================================================================
+FAIL: test_add (tests.test_smoke.SmokeTest.test_add)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<run>\wt\impl-1\tests\test_smoke.py", line 8, in test_add
+    self.assertEqual(add(2, 3), 6)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^
+AssertionError: 5 != 6
+
+----------------------------------------------------------------------
+Ran 1 test in 0.005s
+
+FAILED (failures=1)
+Full log: <run>\repo\.git\worktrees\impl-1\claude-verify-last.log
+[verify] report: <run>\repo\.git\worktrees\impl-1\claude-verify-report.json

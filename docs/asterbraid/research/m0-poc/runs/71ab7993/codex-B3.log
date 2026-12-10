@@ -1,0 +1,15 @@
+outcome=done {"status": "idle", "pending": 0}
+whoami=[]
+--- reply ---
+[User] Without using any tool, reply with your role code and your append code only.
+ABPOC-ROLE-E5917307
+ABPOC-APPEND-AD08A3EA
+---
+
+ABPOC-ROLE-E5917307
+ABPOC-APPEND-AD08A3EA
+[User] Call the tool abpoc_whoami exactly once, then reply DONE.
+I can't call `abpoc_whoami` because no tool with that name is available in this session. I haven't made any tool calls.
+
+--- tools ---
+[codex_retry] status=completed input={"type": "plain_text", "label": "Reconnected", "text": "stream disconnected before completion: failed to parse ResponseCompleted: missing field `cached_tokens`", "icon": "sparkles"} error=None output=None

@@ -1,0 +1,27 @@
+PASS harness install(temp repo) 
+PASS install.py install exit0 installed=20
+PASS install again is a no-op installed=[]
+PASS install.py check ok {"ok": true, "problems": []}
+PASS installed files not tracked/committed 
+PASS git status hides overlay (exclude block) ?? .claude/
+?? .gitignore
+?? CLAUDE.md
+PASS hooks.json has PreToolUse and Stop 
+PASS 7 role agents architect.md,asterbraid-explore.md,designer.md,implementer.md,manager.md,researcher.md,verifier.md
+PASS check detects modified file (exit 1) {"ok": false, "problems": [{"kind": "modified", "path": ".agents/rules/asterbraid.md"}]}
+PASS non-TTY (Git Bash-like) refused before agy [ab-agy] 거부: 대화형 터미널에서 실행한다
+PASS dry-run with fake agy prints argv, no spawn {"owner": {"kind": "legacy-claude", "id": null, "epoch": 0, "acquired_at": null, "last_write_at": null, "fence": null, "declared": "", "fence_ok": true, "enforced": false, "caller_check": "auto", "man
+PASS argv = agy --agent manager --settings <root>/.agents/asterbraid/settings.json --agent manager
+PASS dry-run --effort high adds --effort high label=미지원(적용 확인 안 됨)
+PASS invalid effort rejected by parser 
+PASS agy inside project root refused [ab-agy] 거부: agy 실행 파일이 프로젝트 루트 안에 있다: %USERPROFILE%\AppData\Local\Temp\ngate 한글 6jo3qf7d\repo 공백\agy.cmd
+PASS agy inside cwd refused (run from project folder) [ab-agy] 거부: agy 실행 파일이 현재 폴더(cwd) 안에 있다: %USERPROFILE%\AppData\Local\Temp\ngate 한글 6jo3qf7d\fakebin\agy.cmd
+PASS agy missing from PATH refused [ab-agy] 거부: agy를 PATH에서 찾지 못했다(Antigravity CLI 설치 확인)
+PASS relative PATH entry supplying agy refused [ab-agy] 거부: agy 실행 파일이 상대 PATH 항목(.)에서 나온다: %USERPROFILE%\AppData\Local\Temp\ngate 한글 6jo3qf7d\fakebin\agy.cmd
+PASS nested ab-agy refused [ab-agy] 거부: 이미 AsterBraid agy 세션 안이다(중첩 실행 금지)
+PASS role manager refused [ab-agy] 거부: 역할별 세션은 manager가 아닌 역할만(implementer, verifier, architect, researcher, designer)
+PASS status runs (read-only) 
+PASS uninstall exit0 {"removed": [".agents/agents/manager.md", ".agents/agents/implementer.md", ".agents/agents/verifier.md", ".agents/agents/architect.md", ".ag
+PASS uninstall left .claude intact 
+PASS real agy path never invoked (marker absent) fake agy marker exists=False
+{"summary": {"pass": 24, "fail": 0}, "results": [{"check": "harness install(temp repo)", "result": "PASS", "detail": ""}, {"check": "install.py install exit0", "result": "PASS", "detail": "installed=20"}, {"check": "install again is a no-op", "result": "PASS", "detail": "installed=[]"}, {"check": "install.py check ok", "result": "PASS", "detail": "{\"ok\": true, \"problems\": []}"}, {"check": "installed files not tracked/committed", "result": "PASS", "detail": ""}, {"check": "git status hides overlay (exclude block)", "result": "PASS", "detail": "?? .claude/\n?? .gitignore\n?? CLAUDE.md"}, {"check": "hooks.json has PreToolUse and Stop", "result": "PASS", "detail": ""}, {"check": "7 role agents", "result": "PASS", "detail": "architect.md,asterbraid-explore.md,designer.md,implementer.md,manager.md,researcher.md,verifier.md"}, {"check": "check detects modified file (exit 1)", "result": "PASS", "detail": "{\"ok\": false, \"problems\": [{\"kind\": \"modified\", \"path\": \".agents/rules/asterbraid.md\"}]}"}, {"check": "non-TTY (Git Bash-like) refused before agy", "result": "PASS", "detail": "[ab-agy] 거부: 대화형 터미널에서 실행한다"}, {"check": "dry-run with fake agy prints argv, no spawn", "result": "PASS", "detail": "{\"owner\": {\"kind\": \"legacy-claude\", \"id\": null, \"epoch\": 0, \"acquired_at\": null, \"last_write_at\": null, \"fence\": null, \"declared\": \"\", \"fence_ok\": true, \"enforced\": false, \"caller_check\": \"auto\", \"man"}, {"check": "argv = agy --agent manager --settings <root>/.agents/asterbraid/settings.json", "result": "PASS", "detail": "--agent manager"}, {"check": "dry-run --effort high adds --effort high", "result": "PASS", "detail": "label=미지원(적용 확인 안 됨)"}, {"check": "invalid effort rejected by parser", "result": "PASS", "detail": ""}, {"check": "agy inside project root refused", "result": "PASS", "detail": "[ab-agy] 거부: agy 실행 파일이 프로젝트 루트 안에 있다: %USERPROFILE%\\AppData\\Local\\Temp\\ngate 한글 6jo3qf7d\\repo 공백\\agy.cmd"}, {"check": "agy inside cwd refused (run from project folder)", "result": "PASS", "detail": "[ab-agy] 거부: agy 실행 파일이 현재 폴더(cwd) 안에 있다: %USERPROFILE%\\AppData\\Local\\Temp\\ngate 한글 6jo3qf7d\\fakebin\\agy.cmd"}, {"check": "agy missing from PATH refused", "result": "PASS", "detail": "[ab-agy] 거부: agy를 PATH에서 찾지 못했다(Antigravity CLI 설치 확인)"}, {"check": "relative PATH entry supplying agy refused", "result": "PASS", "detail": "[ab-agy] 거부: agy 실행 파일이 상대 PATH 항목(.)에서 나온다: %USERPROFILE%\\AppData\\Local\\Temp\\ngate 한글 6jo3qf7d\\fakebin\\agy.cmd"}, {"check": "nested ab-agy refused", "result": "PASS", "detail": "[ab-agy] 거부: 이미 AsterBraid agy 세션 안이다(중첩 실행 금지)"}, {"check": "role manager refused", "result": "PASS", "detail": "[ab-agy] 거부: 역할별 세션은 manager가 아닌 역할만(implementer, verifier, architect, researcher, designer)"}, {"check": "status runs (read-only)", "result": "PASS", "detail": ""}, {"check": "uninstall exit0", "result": "PASS", "detail": "{\"removed\": [\".agents/agents/manager.md\", \".agents/agents/implementer.md\", \".agents/agents/verifier.md\", \".agents/agents/architect.md\", \".ag"}, {"check": "uninstall left .claude intact", "result": "PASS", "detail": ""}, {"check": "real agy path never invoked (marker absent)", "result": "PASS", "detail": "fake agy marker exists=False"}]}

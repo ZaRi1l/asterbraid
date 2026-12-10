@@ -15,6 +15,8 @@ Phase 0~3 조사 및 후보 분석 초안 작성 완료. Phase 4 사용자 논�
 
 모델 및 공급자 라우팅 승인: [ADR-0005](adr/0005-model-and-provider-routing.md).
 
+보안 및 권한 단계 승인: [ADR-0006](adr/0006-security-and-permission-levels.md).
+
 ## 진행 순서
 - Phase 0: [AsterBraid 조사](phase-0-asterbraid.md)
 - Phase 1: [Paseo 조사](phase-1-paseo.md)

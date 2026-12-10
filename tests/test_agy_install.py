@@ -376,6 +376,11 @@ class AgyInstallTest(InstallTestBase):
             git(self.repo, "worktree", "add", "-q", "-b", "side", str(linked))
             check_refused(linked, self.repo, "메인 체크아웃이 아니다")
             self.assertFalse((linked / ".agents").exists())
+        with self.subTest(case="bare repository"):
+            bare = self.tmp / "bare 저장소.git"
+            bare.mkdir()
+            git(bare, "init", "-q", "--bare")
+            check_refused(bare, bare)
         with self.subTest(case="no Core"):
             self.p(".claude/hooks/sched.py").unlink()
             code, _, err = self.cli("install", self.repo)
@@ -637,20 +642,109 @@ class AgyInstallTest(InstallTestBase):
         self.assertNotIn('"agy"', text)
         self.assertNotIn("'agy'", text)
 
-    def test_agy_install_refuses_link_outside(self):  # §5.2.9: never write outside the target
-        outside = self.tmp / "바깥 폴더"
-        outside.mkdir()
-        link = self.p(".agents")
+    @staticmethod
+    def make_link(target: Path, link: Path):
+        link.parent.mkdir(parents=True, exist_ok=True)
         try:
-            os.symlink(str(outside), str(link), target_is_directory=True)
+            os.symlink(str(target), str(link), target_is_directory=True)
         except OSError:
             import _winapi  # Windows without symlink privilege: a junction needs none
-            _winapi.CreateJunction(str(outside), str(link))
-        before_outside = tree(outside)
-        code, _, err = self.cli("install", self.repo)
-        self.assertEqual(code, 2)
-        self.assertIn("대상 밖", err)
-        self.assertEqual(tree(outside), before_outside)
+            _winapi.CreateJunction(str(target), str(link))
+
+    def test_agy_install_refuses_links(self):  # §5.2.9: links outside and inside the target
+        outside = self.tmp / "바깥 폴더"
+        outside.mkdir()
+        (outside / "keep.txt").write_bytes(b"keep\n")
+        cases = [
+            (".agents", lambda: outside, False),
+            (".agents/asterbraid", lambda: self.repo / ".claude" / "hooks", False),
+            (".agents/agents", lambda: self.repo / ".git", False),
+            (".agents/rules", lambda: self.repo / ".claude", False),
+            # After a normal install: the state folder pointing at Core must not be emptied by uninstall.
+            (".asterbraid-tmp/_agy", lambda: self.repo / ".claude" / "hooks", True),
+        ]
+        for i, (rel, where, installed_first) in enumerate(cases):
+            with self.subTest(link=rel):
+                self.repo = self.make_repo(self.tmp / "링크 {}".format(i))
+                if installed_first:
+                    self.install_ok()
+                self.make_link(where(), self.p(rel))
+                watched = [self.repo / ".claude", self.repo / ".git", outside]
+                before = [tree(p, skip_git=False) for p in watched]
+                agents_before = tree(self.repo / ".agents")
+                for action in ("install", "check", "uninstall"):
+                    code, out, err = self.cli(action, self.repo)
+                    self.assertEqual(code, 2, (action, out, err))
+                    self.assertIn("링크", err)
+                    self.assertIn(rel, err)
+                self.assertEqual([tree(p, skip_git=False) for p in watched], before)
+                self.assertEqual(tree(self.repo / ".agents"), agents_before)
+
+    def test_agy_uninstall_ignores_foreign_manifest_entries(self):  # uninstall deletes OWNED paths only
+        self.install_ok()
+        manifest_path = self.p(".agents/asterbraid/manifest.json")
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        victims = ["CLAUDE.md", ".claude/hooks/sched.py", "src/app.py", "../outside.txt",
+                   ".agents/skills/x/SKILL.md"]
+        (self.repo.parent / "outside.txt").write_bytes(b"outside\n")
+        self.p(".agents/skills/x").mkdir(parents=True)
+        self.p(".agents/skills/x/SKILL.md").write_bytes(b"skill\n")
+        for rel in victims:
+            manifest["files"][rel] = sha(self.p(rel).read_bytes())
+        manifest_path.write_bytes((json.dumps(manifest, sort_keys=True, ensure_ascii=False, indent=2)
+                                   + "\n").encode("utf-8"))
+        kept_bytes = {rel: self.p(rel).read_bytes() for rel in victims}
+        code, out, err = self.cli("uninstall", self.repo)
+        self.assertEqual(code, 0, err)
+        result = json.loads(out)
+        for rel in victims:
+            self.assertEqual(self.p(rel).read_bytes(), kept_bytes[rel], rel)
+            self.assertNotIn(rel, result["removed"])
+        self.assertEqual(sorted(result["removed"]), sorted(EXPECTED_OWNED))
+
+    def test_agy_install_ignores_git_location_env(self):  # the installer itself drops GIT_DIR etc.
+        decoy = self.make_repo(self.tmp / "엉뚱한 저장소")
+        decoy_git = tree(decoy / ".git", skip_git=False)
+        decoy_files = tree(decoy)
+        env = self.env(GIT_DIR=str(decoy / ".git"), GIT_WORK_TREE=str(decoy),
+                       GIT_INDEX_FILE=str(decoy / ".git" / "index"), GIT_COMMON_DIR=str(decoy / ".git"))
+        self.assertEqual(env["GIT_DIR"], str(decoy / ".git"))  # really passed to the child
+        for action in ("install", "check"):
+            code, out, err = self.cli(action, self.repo, env)
+            self.assertEqual(code, 0, (action, err))
+        self.assertIn(EXCLUDE_BLOCK, self.p(".git/info/exclude").read_bytes())
+        self.assertTrue(self.p(".agents/asterbraid/manifest.json").is_file())
+        # Tracked-file conflicts are looked up in the target, not in GIT_DIR.
+        self.p(".agents/hooks.json").unlink()
+        git(self.repo, "rm", "-q", "--cached", "src/app.py")
+        code, _, err = self.cli("install", self.repo, env)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(tree(decoy / ".git", skip_git=False), decoy_git)
+        self.assertEqual(tree(decoy), decoy_files)
+        code, out, err = self.cli("uninstall", self.repo, env)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(tree(decoy / ".git", skip_git=False), decoy_git)
+
+    def test_agy_install_copies_runtime_bytes(self):  # CRLF/LF/mixed sources are copied verbatim
+        variants = {
+            "hooks/settings.json": b'{\r\n  "permissions": {"deny": [], "ask": []}\r\n}\r\n',
+            "hooks/hook.py": b"# lf\nx = 1\r\ny = 2\n",
+            "session.py": "# 한글\r\nprint('x')\r\n".encode("utf-8"),
+        }
+        for rel, data in variants.items():
+            self.source.joinpath(*rel.split("/")).write_bytes(data)
+        self.install_ok()
+        manifest = json.loads(self.p(".agents/asterbraid/manifest.json").read_text(encoding="utf-8"))
+        for src_rel, dst in install.RUNTIME_FILES:
+            expected = variants.get(src_rel, RUNTIME_STUBS[src_rel])
+            self.assertEqual(self.p(dst).read_bytes(), expected, dst)
+            self.assertEqual(manifest["files"][dst], sha(expected), dst)
+        self.assertEqual(json.loads(self.cli("check", self.repo)[1]), {"ok": True, "problems": []})
+        self.assertEqual(self.install_ok()["installed"], [])
+        # A checkout that switched the line endings of a source is an update, not a local edit.
+        self.source.joinpath("hooks", "settings.json").write_bytes(variants["hooks/settings.json"].replace(b"\r\n", b"\n"))
+        self.assertEqual(self.install_ok()["installed"],
+                         [".agents/asterbraid/settings.json", ".agents/asterbraid/manifest.json"])
 
 
 if __name__ == "__main__":

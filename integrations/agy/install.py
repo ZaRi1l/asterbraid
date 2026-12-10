@@ -117,10 +117,26 @@ def _git(root: Path, *args: str) -> subprocess.CompletedProcess:
                           capture_output=True, timeout=GIT_TIMEOUT, env=_child_env())
 
 
-def _inside(root: Path, path: Path) -> bool:
-    base = _norm(os.path.realpath(str(root)))
-    real = _norm(os.path.realpath(str(path)))
-    return real == base or real.startswith(base.rstrip(os.sep) + os.sep)
+def _is_link(path: Path) -> bool:
+    """A symlink, a Windows junction or any other reparse point."""
+    try:
+        st = os.lstat(str(path))
+    except FileNotFoundError:
+        return False
+    if path.is_symlink():
+        return True
+    return bool(getattr(st, "st_file_attributes", 0) & 0x400)  # FILE_ATTRIBUTE_REPARSE_POINT
+
+
+def _exact(root: Path, rel: str) -> bool:
+    """The path and every folder from the root down to it are not links, and the real path is
+    exactly the lexical one (a link anywhere, even one pointing inside the target, is refused)."""
+    parts = rel.split("/")
+    for i in range(1, len(parts) + 1):
+        if _is_link(root.joinpath(*parts[:i])):
+            return False
+    expected = _norm(os.path.join(os.path.realpath(str(root)), *parts))
+    return _norm(os.path.realpath(str(_path(root, rel)))) == expected
 
 
 def _read_or_none(path: Path):
@@ -143,16 +159,16 @@ def resolve_target(target) -> Path:
             raise Refused("설치 경로에 쓸 수 없는 문자가 있다: {}".format(ch.encode("unicode_escape").decode("ascii")
                                                                if ch in "\r\n" else ch))
     try:
-        top = _git(root, "rev-parse", "--show-toplevel")
-        common = _git(root, "rev-parse", "--path-format=absolute", "--git-common-dir")
+        proc = _git(root, "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir")
     except (OSError, subprocess.TimeoutExpired) as e:
         raise Refused("git을 실행하지 못했다({})".format(type(e).__name__))
-    if top.returncode != 0 or not top.stdout.strip():
-        raise Refused("Git 저장소가 아니다: {}".format(root))
-    if _norm(Path(top.stdout.decode("utf-8").strip()).resolve()) != _norm(root):
+    lines = proc.stdout.decode("utf-8").splitlines() if proc.returncode == 0 else []
+    if len(lines) != 2 or not lines[0].strip():
+        raise Refused("Git 저장소의 작업 폴더가 아니다(bare 저장소이거나 Git 밖): {}".format(root))
+    if _norm(Path(lines[0].strip()).resolve()) != _norm(root):
         raise Refused("Git 저장소의 루트가 아니다: {}".format(root))
-    if (common.returncode != 0 or not (root / ".git").is_dir()
-            or _norm(Path(common.stdout.decode("utf-8").strip()).resolve()) != _norm((root / ".git").resolve())):
+    if (not (root / ".git").is_dir()
+            or _norm(Path(lines[1].strip()).resolve()) != _norm((root / ".git").resolve())):
         raise Refused("메인 체크아웃이 아니다(linked worktree·bare 저장소에는 설치하지 않는다): {}".format(root))
     return root
 
@@ -371,9 +387,10 @@ def _tracked(root: Path, rels) -> list:
 
 
 def _check_links(root: Path) -> None:
-    bad = [rel for rel in OWNED + (EXCLUDE_REL, AGY_STATE_DIR) if not _inside(root, _path(root, rel))]
+    bad = [rel for rel in OWNED + (EXCLUDE_REL, AGY_STATE_DIR) if not _exact(root, rel)]
     if bad:
-        raise Refused("설치 경로가 대상 밖을 가리킨다(링크): {}".format(", ".join(bad)))
+        raise Refused("설치 경로에 링크(symlink·junction)가 있다(대상 밖이나 다른 폴더를 가리킬 수 있다): {}".format(
+            ", ".join(bad)))
 
 
 def do_install(root: Path, source: Path) -> dict:
@@ -442,6 +459,7 @@ def do_install(root: Path, source: Path) -> dict:
 
 def do_check(root: Path):
     check_sources(root)
+    _check_links(root)
     try:
         manifest = read_manifest(root)
     except Refused:

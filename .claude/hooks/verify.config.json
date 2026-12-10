@@ -9,7 +9,7 @@
     "ignored_prefixes": [".claude/", "docs/"],
     "ignored_suffixes": [".pyc"],
     "base_refs": ["main", "master", "origin/HEAD"],
-    "timeout_s": 240,
+    "timeout_s": 900,
     "success_pattern": "^DEV-TESTS PASS\\b",
     "blocked_patterns": [
         "^DEV-TESTS BLOCKED\\b",

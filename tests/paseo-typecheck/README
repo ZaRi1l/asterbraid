@@ -1,0 +1,12 @@
+Paseo bridge typecheck gate (M2-DESIGN section 13). Not a tests/suites.json suite.
+
+Path A (current): the lock pins typescript only (U-P1, D-28). Node built-ins and the host packages
+(@getpaseo/plugin/server, zod) are hand-written in ambient.d.ts, only the parts integrations/paseo uses.
+They may differ from the real SDK; M2-LIVE checks the real load and tool calls.
+
+  python tests/paseo_typecheck.py install    people only: npm ci into the fixed tool folder outside the repo
+  python tests/paseo_typecheck.py check      TYPECHECK PASS / FAIL / BLOCKED (not installed = BLOCKED)
+
+Path B (@types/node, @getpaseo/plugin, zod in the lock) needs a user approval record. Put it here as one line
+"path-B-approval: <sched decision ID or docs/asterbraid/requirements/... .md>" and delete ambient.d.ts.
+Without that line a path B lock fails the gate and tests/test_paseo_typecheck_gate.py (R-8).

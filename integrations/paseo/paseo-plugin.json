@@ -1,0 +1,4 @@
+{
+  "id": "asterbraid",
+  "requirements": { "paseo": ">=0.20.3" }
+}

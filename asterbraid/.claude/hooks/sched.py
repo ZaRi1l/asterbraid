@@ -40,6 +40,11 @@
   recover [--reset-running]    저장된 상태를 실제 Git 상태와 대조해 고친다(세션 재시작 때)
   cleanup [ID...] [--dry-run]  통합이 끝난 작업의 worktree·브랜치를 조건을 확인하고 지운다(--dry-run: 목록만)
   limit POOL N / notes-dir ID  슬롯 수 조절 / 작업별 임시 폴더(부른 체크아웃 안 .asterbraid-tmp/ID, git이 무시)
+  owner status|acquire KIND|release|token   실행 소유자(legacy-claude·native-agy·paseo). 바꾸기·manager 토큰 재발급은
+                               사용자 확인(터미널 확인 코드 또는 사용자 세션)이 필요하다. 소유자 쪽은 ASTERBRAID_OWNER=<kind>:<epoch>
+  caller-check on|auto         (사용자) 소유자 없이도 호출자 확인을 켠다/끈다. 켜지면 manager 행동에 manager 토큰이 필요하다
+  user-session open|close|list (사용자) 웹 관제용 사용자 세션(비밀은 한 번만 보인다, 상태에는 해시만)
+  handoff write ID --file F / handoff show ID [--version N]   작업 인계 노트(네 절 필수, 비밀 거부, 최근 20판)
 
 종료 코드: 0 성공, 2 거부(사유를 stderr에 쓴다).
 """
@@ -53,12 +58,14 @@ import html
 import json
 import os
 import re
+import secrets
 import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 sys.dont_write_bytecode = True  # Hook 폴더에 __pycache__를 남기지 않는다
@@ -84,11 +91,201 @@ def store(root: Path, write: bool = True, recovery_read: bool = False):
         if st.get("engine", 0) > ENGINE and not (recovery_read and not write):
             raise Refused(f"이 sched.py(엔진 {ENGINE})는 상태를 쓴 sched(엔진 {st['engine']})보다 옛것이다(하네스 업데이트 뒤의 옛 worktree). "
                           "worktree면 `sched sync`로 통합 브랜치의 새 하네스를 받은 뒤 다시 한다")
+        if write:
+            guard_write(st)  # M1-OWN: 소유자 펜스·manager 토큰·사용자 확인을 잠금 안에서 다시 판정한다
         yield st
         if write:
             st["engine"] = ENGINE
             atomic_write(path, st)
             write_snapshot(root, st)
+
+
+# ---------- 호출자 확인 (M1-OWN, M1-CORE-DESIGN §4·§5.1·§5.4) ----------
+# 명령 분류: R 읽기 / P 누구나 / S 사용자 증명 전용 / M manager 행동 / A 에이전트.
+# main()이 채운다. 다른 진입점(integrate.py·finalize.py)은 기본값(A, 증명 없음)으로 펜스만 받는다.
+CALL_DEFAULT = {"cmd": None, "action": None, "cls": "A", "by": None, "decision": None, "proof": None}
+CALL = dict(CALL_DEFAULT)
+R_CMDS = ("status", "next", "metrics", "snapshot", "dashboard", "notes-dir", "sync")
+M_CMDS = ("approve", "revise", "decision-policy", "away", "back", "away-review", "review-mode", "unblock")
+SESSION_MAX_ACTIVE = 4
+SESSIONS_KEPT = 20
+OWNER_LOG_KEPT = 50
+CONFIRM_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+CONFIRM_TIMEOUT_S = 120
+
+E_MGR_1 = ("manager 토큰이 필요하다(호출자 확인). owner acquire·caller-check on·owner token 때 받은 토큰을 "
+           "ASTERBRAID_MANAGER_TOKEN으로 준다. manager가 아닌 역할은 이 명령을 하지 않는다")
+E_MGR_2 = "manager 토큰이 맞지 않다. 사용자가 'sched owner token'으로 다시 발급한다"
+E_MGR_3 = "호출자 확인이 꺼져 있다(owner 없음, caller-check auto). manager 토큰이 필요 없다"
+E_USR_2 = "확인 코드가 맞지 않다. 기록하지 않았다"
+E_USR_3 = f"확인 코드 입력이 없다({CONFIRM_TIMEOUT_S}초). 기록하지 않았다"
+E_USR_4 = "사용자 세션이 없거나 닫혔거나 만료됐다. 웹 관제를 다시 열거나 터미널에서 직접 실행한다"
+E_USR_5 = "사용자 세션은 대화형 터미널에서만 연다"
+E_USR_8 = "사용자만 답하는 결정이다(user_only). 위임으로 채택하지 않는다"
+
+
+def classify(a) -> dict:
+    cmd = a.cmd
+    action = getattr(a, "action", None) if cmd in ("decide", "owner", "handoff", "user-session") else None
+    by = getattr(a, "by", None) if cmd in ("approve", "revise", "decide") else None
+    decision = None
+    if cmd == "decide":
+        if action in ("answer", "cancel", "comment"):
+            decision = a.id or a.id_opt
+        elif action == "add":
+            decision = a.replaces or None
+    if (cmd in R_CMDS or (cmd == "cleanup" and a.dry_run) or (cmd == "owner" and action == "status")
+            or (cmd == "handoff" and action == "show") or (cmd == "user-session" and action == "list")):
+        cls = "R"
+    elif cmd == "pause" or (cmd == "user-session" and action == "close"):
+        cls = "P"
+    elif cmd in ("owner", "caller-check", "user-session"):
+        cls = "S"
+    elif cmd in M_CMDS or (cmd == "decide" and action in ("answer", "comment", "adopt", "cancel")):
+        cls = "M"
+    else:
+        cls = "A"
+    return {"cmd": cmd, "action": action, "cls": cls, "by": by, "decision": decision, "proof": None}
+
+
+def declared() -> str:
+    return os.environ.get("ASTERBRAID_OWNER", "").strip()
+
+
+def call_summary() -> str:
+    text = "sched " + " ".join(sys.argv[1:])
+    return "".join(" " if ord(c) < 32 or ord(c) == 127 else c for c in text)[:300]
+
+
+def e_usr_1(summary: str | None = None) -> str:
+    return (f"사용자 확인이 필요하다({summary or call_summary()}). 이 명령은 사용자만 한다: 대화형 터미널에서 "
+            "직접 실행하거나(확인 코드 입력) 웹 관제의 사용자 세션으로 한다")
+
+
+def fence_refusal(st: dict, who: str) -> str:
+    owner = st.get("owner")
+    if owner and not who:
+        return (f"실행 소유자가 {owner['kind']}(epoch {owner['epoch']})다. 이 호출에는 소유자 선언"
+                f"(ASTERBRAID_OWNER={owner['kind']}:{owner['epoch']})이 없다. 소유자 세션에서 실행하거나, 사용자가 "
+                "대화형 터미널에서 직접 실행하거나(확인 코드), 사용자가 'sched owner release'로 소유권을 돌린다")
+    kind, epoch = (owner["kind"], owner["epoch"]) if owner else (LEGACY_OWNER, st.get("owner_epoch", 0))
+    return (f"실행 소유자가 {kind}(epoch {epoch})인데 호출자는 {who!r}로 선언했다(다른 모드이거나 지난 epoch). "
+            "이 세션은 상태를 바꾸지 않는다")
+
+
+def proof_valid(st: dict, proof: str | None) -> bool:
+    if proof == "tty":
+        return True
+    if proof and proof.startswith("session:"):
+        return session_active(st, proof[len("session:"):], now())
+    return False
+
+
+def check_call(st: dict, proof: str | None, touch: bool = True) -> None:
+    """이 호출(CALL)이 상태를 쓸 수 있는지 판정한다. 거부면 Refused. 비 enforced의 M·legacy의 A는 원본처럼 통과한다."""
+    cls = CALL["cls"]
+    if cls in ("R", "P"):
+        return
+    if proof_required(CALL, st):
+        if not proof_valid(st, proof):
+            raise Refused(e_usr_1())
+        return
+    who = declared()
+    if cls == "M":
+        if not enforced(st) or proof_valid(st, proof):
+            return
+        if not fence_ok(st, who):
+            raise Refused(fence_refusal(st, who))
+        token = os.environ.get("ASTERBRAID_MANAGER_TOKEN", "")
+        if not token:
+            raise Refused(E_MGR_1)
+        if not manager_token_ok(st, token):
+            raise Refused(E_MGR_2)
+    elif not fence_ok(st, who):
+        if proof_valid(st, proof):
+            return
+        raise Refused(fence_refusal(st, who))
+    if touch and st.get("owner"):
+        st["owner"]["last_write_at"] = now()
+
+
+def guard_write(st: dict) -> None:
+    check_call(st, CALL["proof"])
+
+
+def has_proof_means() -> bool:
+    return bool(os.environ.get("ASTERBRAID_USER_SESSION", "").strip()) or (sys.stdin.isatty() and sys.stderr.isatty())
+
+
+def preflight(root: Path) -> None:
+    """사전 읽기(§4-3): 증명이 필요한 호출만 잠금 밖에서 사용자 확인을 얻는다. 통과 여부는 guard_write가 정한다."""
+    if CALL["cls"] in ("R", "P"):
+        return
+    with store(root, write=False, recovery_read=True) as st0:
+        need_s = proof_required(CALL, st0)
+        refusal = None
+        if not need_s:
+            try:
+                check_call(st0, None, touch=False)
+            except Refused as e:
+                refusal = e
+    if need_s:
+        only_tty = CALL["cmd"] == "user-session" and CALL["action"] == "open"
+        CALL["proof"] = obtain_user_proof(root, call_summary(), allow_session=not only_tty)
+    elif refusal is not None:
+        if not has_proof_means():
+            raise refusal
+        CALL["proof"] = obtain_user_proof(root, call_summary())
+
+
+def new_confirm_code() -> str:
+    return "".join(secrets.choice(CONFIRM_ALPHABET) for _ in range(6))
+
+
+def read_confirmation(timeout_s: float = CONFIRM_TIMEOUT_S) -> str | None:
+    box = []
+    reader = threading.Thread(target=lambda: box.append(sys.stdin.readline()), daemon=True)
+    reader.start()
+    reader.join(timeout_s)
+    return box[0] if box and box[0] else None
+
+
+def obtain_user_proof(root: Path, summary: str, allow_session: bool = True) -> str:
+    """사용자 확인: 사용자 세션(ASTERBRAID_USER_SESSION) 또는 대화형 터미널의 확인 코드. 잠금을 쥐지 않고 기다린다."""
+    secret = os.environ.get("ASTERBRAID_USER_SESSION", "").strip()
+    if secret:
+        if not allow_session:
+            raise Refused(E_USR_5)
+        with store(root, write=False, recovery_read=True) as st:
+            sid = session_lookup(st, secret, now())
+        if not sid:
+            raise Refused(E_USR_4)
+        return f"session:{sid}"
+    if not (sys.stdin.isatty() and sys.stderr.isatty()):
+        raise Refused(e_usr_1(summary))
+    code = new_confirm_code()
+    print(f"[sched] 사용자 확인: {summary}", file=sys.stderr)
+    print(f"[sched] 확인 코드 {code}를 입력한다({CONFIRM_TIMEOUT_S}초): ", file=sys.stderr, flush=True)
+    line = read_confirmation(CONFIRM_TIMEOUT_S)
+    if line is None:
+        raise Refused(E_USR_3)
+    if line.strip().upper() != code:
+        raise Refused(E_USR_2)
+    print("[sched] 사용자 확인됨", file=sys.stderr)
+    return "tty"
+
+
+def validate_call_input(a) -> None:
+    """S 명령의 입력 형식 검사(증명 전, R-5)."""
+    if a.cmd == "owner":
+        if a.action == "acquire" and not a.kind:
+            raise Refused("acquire에는 종류(native-agy 또는 paseo)가 필요하다")
+        if a.action != "acquire" and a.kind:
+            raise Refused(f"owner {a.action}에는 종류를 주지 않는다")
+        if a.id and not SAFE_ID.match(a.id):
+            raise Refused(f"owner --id는 영문·숫자로 시작하고 영문·숫자·_.-만 쓴다(64자 이하): {a.id!r}")
+    if a.cmd == "user-session" and a.action == "open" and not 1 <= a.minutes <= 720:
+        raise Refused(f"--minutes는 1~720이다: {a.minutes}")
 
 
 def write_snapshot(root: Path, st: dict) -> Path:
@@ -203,7 +400,14 @@ def cmd_start(a, root, cfg):
         out = {**brief(t), "attempt": t["attempts"], "marker": marker(t["id"], a.pool, t["attempts"])}
         if a.pool in ("research", "design"):  # e2e6 E6-1: 확정 경로를 지시문에 "산출물: <경로>"로 넣는다(자리표시·"가능하면"이 아니라)
             out["output"] = f"docs/asterbraid/{a.pool}/{datetime.now().strftime('%Y-%m-%d-%H%M')}-{t['id']}.md"
-        return out
+        return with_handoff(out, t)
+
+
+def with_handoff(out: dict, t: dict) -> dict:
+    """M1-OWN(D-25): 인계 노트가 있는 작업만 읽기 안내를 더한다(marker는 그대로)."""
+    if t.get("handoff"):
+        out["handoff"] = {"version": t["handoff"]["version"], "read": f"sched handoff show {t['id']}"}
+    return out
 
 
 def start_verify(st: dict, cfg: dict, t: dict, a) -> dict:
@@ -223,8 +427,8 @@ def start_verify(st: dict, cfg: dict, t: dict, a) -> dict:
         raise Refused(f"{t['id']}에는 이미 verifier {len(names)}명({names})이 배정됐다(필요 {required_verifiers(cfg, t)}). "
                       "멈춘 verifier를 바꾸려면 --replace 이전이름")
     t["verifiers"].append({"agent": a.agent, "sha": t["head"], "at": now()})
-    return {**brief(t), "attempt": t["attempts"], "marker": marker(t["id"], "verify", t["attempts"]),
-            "verifiers_assigned": assigned_verifiers(t), "required": required_verifiers(cfg, t)}
+    return with_handoff({**brief(t), "attempt": t["attempts"], "marker": marker(t["id"], "verify", t["attempts"]),
+                         "verifiers_assigned": assigned_verifiers(t), "required": required_verifiers(cfg, t)}, t)
 
 
 def cmd_done(a, root, cfg):
@@ -528,7 +732,39 @@ def cmd_submit(a, root, cfg):
         transition(t, "VERIFYING", "제출", head=head)
         if len(valid_evidence(t)) >= required_verifiers(cfg, t):  # Silo: 같은 커밋을 다시 내면 검증을 처음부터 했다
             transition(t, "READY_TO_MERGE", "같은 커밋의 검증 증거가 그대로 유효하다")
-        return brief(t)
+        out = brief(t)
+        hold = ensure_auto_hold(st, t)  # M1-OWN §5.5: native-agy high는 이 SHA에 묶인 사용자 확인 hold
+        if hold:
+            out["hold"] = hold
+        return out
+
+
+def ensure_auto_hold(st: dict, t: dict) -> str | None:
+    if (st.get("owner") or {}).get("kind") != "native-agy" or t["risk"] != "high" or not t.get("head"):
+        return None
+    head, decisions = t["head"], st["decisions"]
+    mine = [d for d in decisions.values() if (d.get("auto_hold") or {}).get("task") == t["id"]]
+    for d in mine:
+        if d["state"] == "OPEN" and d["auto_hold"]["sha"] != head:
+            d.update(state="CANCELLED", reason=f"새 커밋 {head[:10]} 제출로 대체", answered_at=now())
+    if any(d["auto_hold"]["sha"] == head and (d["state"] == "OPEN" or (d["state"] == "ANSWERED" and d.get("choice") == "merge"))
+           for d in mine):
+        return None
+    base = did = f"HOLD-{head[:12]}"
+    n = 2
+    while did in decisions:
+        did, n = f"{base}-{n}", n + 1
+    decisions[did] = {
+        "id": did, "title": f"{t['id']} 통합 확인(native-agy high)",
+        "question": f"agy 단독으로 만든 high 위험 작업이다. 커밋 {head[:10]}을 통합해도 되는가",
+        "kind": "other", "tasks": [t["id"]],
+        "options": [{"key": "merge", "label": "통합한다", "pros": "검증·통합 게이트를 통과하면 반영된다",
+                     "cons": "사람이 diff를 보지 않으면 위험이 남는다"},
+                    {"key": "rework", "label": "재작업으로 돌린다", "pros": "고칠 점을 반영한다", "cons": "다시 검증해야 한다"}],
+        "recommend": None, "why": "", "evidence": [], "state": "OPEN", "created": now(), "choice": None, "note": None,
+        "by": None, "answered_at": None, "hold": "merge", "ask_user": True, "user_only": True,
+        "auto_hold": {"task": t["id"], "sha": head, "owner_epoch": st["owner"]["epoch"]}}
+    return did
 
 
 def cmd_evidence(a, root, cfg):
@@ -1023,8 +1259,12 @@ def cmd_decide(a, root, cfg):
             if not a.note.strip():
                 raise Refused("의견(--note)을 쓴다")
             d.setdefault("comments", []).append({"at": now(), "by": a.by, "note": a.note.strip()})
+            if d.get("user_only"):  # M1-OWN: 사용자 증명으로만 처리한 기록에 증명을 남긴다
+                d["comments"][-1]["proof"] = CALL["proof"]
             return d
         if a.action == "adopt":
+            if d.get("user_only"):
+                raise Refused(E_USR_8)
             policy = decision_policy(st)
             if d.get("comments"):
                 raise Refused("사용자 의견이 달린 결정이다. 그 의견을 선택지로 넣어 다시 열거나(decide add --replaces ID) 대화로 묻는다")
@@ -1049,8 +1289,15 @@ def cmd_decide(a, root, cfg):
             if a.choice not in [o["key"] for o in d["options"]]:
                 raise Refused(f"선택지에 없다: {a.choice}. 선택지: {[o['key'] for o in d['options']]}")
             d.update(state="ANSWERED", choice=a.choice, note=a.note or None, by=a.by, answered_at=now())
+            hold = d.get("auto_hold")
+            if hold and a.choice == "rework":  # M1-OWN §5.5: 사용자가 재작업을 고르면 그 커밋을 재작업으로 돌린다
+                t = st["tasks"].get(hold["task"])
+                if t and t["state"] in ("VERIFYING", "READY_TO_MERGE") and t.get("head") == hold["sha"]:
+                    fail(cfg, t, f"사용자 확인: 재작업({d['id']})", kind="user_hold")
         else:
             d.update(state="CANCELLED", reason=a.reason or "", answered_at=now())
+        if d.get("user_only"):
+            d["proof"] = CALL["proof"]
         return d
 
 
@@ -1223,6 +1470,222 @@ def cmd_notes_dir(a, root, cfg):
     return {"notes_dir": str(d), "note": "실험·검사용 임시 파일 자리다(커밋되지 않는다). 남길 결과는 docs/asterbraid/에 쓴다"}
 
 
+# ---------- 실행 소유자·호출자 확인·사용자 세션·인계 노트 (M1-OWN) ----------
+
+def log_owner(st: dict, action: str, **fields) -> None:
+    entry = {"at": now(), "action": action, "kind": None, "epoch": None, "id": None, "value": None,
+             "proof": CALL["proof"], "running": None, "reason": None, **fields}
+    st["owner_log"] = (st.get("owner_log", []) + [entry])[-OWNER_LOG_KEPT:]
+
+
+def issue_manager_token(st: dict) -> str:
+    """manager 토큰을 새로 발급한다(이전 토큰은 무효). 값은 이 반환값으로 한 번만 보이고 상태에는 해시만 둔다."""
+    token = secrets.token_urlsafe(32)
+    st["manager_token_sha256"] = secret_sha256(token)
+    st["manager_token_issued_at"] = now()
+    return token
+
+
+def drop_manager_token(st: dict) -> None:
+    st.pop("manager_token_sha256", None)
+    st.pop("manager_token_issued_at", None)
+
+
+def owner_view(st: dict) -> dict:
+    owner = st.get("owner") or {}
+    who = declared()
+    return {"kind": owner.get("kind", LEGACY_OWNER), "id": owner.get("id"),
+            "epoch": owner.get("epoch", st.get("owner_epoch", 0)), "acquired_at": owner.get("acquired_at"),
+            "last_write_at": owner.get("last_write_at"), "fence": fence(st), "declared": who,
+            "fence_ok": fence_ok(st, who), "enforced": enforced(st),
+            "caller_check": "on" if st.get("caller_check") == "on" else "auto",
+            "manager_token": bool(st.get("manager_token_sha256")),
+            "manager_token_issued_at": st.get("manager_token_issued_at")}
+
+
+def running_or_refuse(st: dict, cfg: dict, a) -> list:
+    running = owner_running(st, cfg)
+    if running and not a.confirm_stopped:
+        raise Refused(f"실행 중인 작업이 있다: {running}. 에이전트를 멈춘 뒤 다시 하거나, 멈춘 것을 확인했으면 "
+                      "--confirm-stopped(작업 상태는 바꾸지 않는다)")
+    return running
+
+
+def cmd_owner(a, root, cfg):
+    if a.action == "status":
+        with store(root, write=False) as st:
+            return owner_view(st)
+    if a.action == "token":
+        with store(root) as st:
+            if not enforced(st):
+                raise Refused(E_MGR_3)
+            token = issue_manager_token(st)
+            log_owner(st, "token", kind=(st.get("owner") or {}).get("kind"), epoch=(st.get("owner") or {}).get("epoch"))
+            return {"manager_token": token, "issued_at": st["manager_token_issued_at"]}
+    d = state_dir(root)
+    d.mkdir(parents=True, exist_ok=True)
+    lock = FileLock(d / "integrate.lock", timeout=0, stale=cfg["integration_lock_stale_s"])  # 잠금 순서: integrate → state
+    try:
+        lock.acquire()
+    except Busy:
+        raise Refused("통합이 진행 중이다. 끝난 뒤 다시 한다")
+    try:
+        with store(root) as st:
+            owner = st.get("owner")
+            if a.action == "acquire":
+                if owner:
+                    raise Refused(f"이미 {owner['kind']}(epoch {owner['epoch']})가 소유자다. 먼저 'sched owner release'")
+                running = running_or_refuse(st, cfg, a)
+                st["owner_epoch"] = st.get("owner_epoch", 0) + 1
+                at = now()
+                st["owner"] = {"kind": a.kind, "epoch": st["owner_epoch"], "id": a.id or None, "acquired_at": at,
+                               "last_write_at": at, "proof": CALL["proof"]}
+                log_owner(st, "acquire", kind=a.kind, epoch=st["owner_epoch"], id=a.id or None, running=running,
+                          reason=a.reason or None)
+                token = issue_manager_token(st)
+                holds = []
+                if a.kind == "native-agy":
+                    for t in sorted(st["tasks"].values(), key=lambda x: x["id"]):
+                        if t["state"] in ("VERIFYING", "READY_TO_MERGE"):
+                            hold = ensure_auto_hold(st, t)
+                            if hold:
+                                holds.append(hold)
+                return {"kind": a.kind, "id": a.id or None, "epoch": st["owner_epoch"], "fence": fence(st),
+                        "acquired_at": at, "running": running, "holds_opened": holds, "manager_token": token}
+            if not owner:
+                raise Refused("소유자가 이미 legacy-claude다")
+            running = running_or_refuse(st, cfg, a)
+            st["owner_epoch"] = st.get("owner_epoch", 0) + 1
+            st["owner"] = None
+            drop_manager_token(st)
+            log_owner(st, "release", kind=owner["kind"], epoch=st["owner_epoch"], id=owner.get("id"), running=running,
+                      reason=a.reason or None)
+            return {"kind": LEGACY_OWNER, "epoch": st["owner_epoch"], "released": owner["kind"], "running": running}
+    finally:
+        lock.release()
+
+
+def cmd_caller_check(a, root, cfg):
+    with store(root) as st:
+        token = None
+        if a.value == "on":
+            st["caller_check"] = "on"
+            if not st.get("manager_token_sha256"):
+                token = issue_manager_token(st)
+        else:
+            st.pop("caller_check", None)
+            if not st.get("owner"):
+                drop_manager_token(st)
+        log_owner(st, "caller-check", value=a.value)
+        out = {"caller_check": a.value, "enforced": enforced(st)}
+        if token:
+            out["manager_token"] = token
+        return out
+
+
+def session_is_active(s: dict, at: datetime) -> bool:
+    return s.get("closed") is None and parse_time(s["expires"]) > at
+
+
+def cmd_user_session(a, root, cfg):
+    if a.action == "list":
+        with store(root, write=False) as st:
+            at = parse_time(now())
+            return {"sessions": [{"id": s["id"], "created": s["created"], "expires": s["expires"], "closed": s["closed"],
+                                  "active": session_is_active(s, at)} for s in st.get("user_sessions", [])]}
+    with store(root) as st:
+        sessions = st.setdefault("user_sessions", [])
+        stamp = now()
+        at = parse_time(stamp)
+        if a.action == "open":
+            if sum(1 for s in sessions if session_is_active(s, at)) >= SESSION_MAX_ACTIVE:
+                raise Refused(f"열린 사용자 세션이 {SESSION_MAX_ACTIVE}개다. 'sched user-session close'로 닫은 뒤 다시 연다")
+            secret, sid = secrets.token_urlsafe(32), secrets.token_hex(4)
+            expires = (at + timedelta(minutes=a.minutes)).isoformat(timespec="seconds")
+            sessions.append({"id": sid, "sha256": secret_sha256(secret), "created": stamp, "expires": expires,
+                             "closed": None, "proof": CALL["proof"]})
+            day_ago = at - timedelta(hours=24)
+            kept = [s for s in sessions if not (parse_time(s["expires"]) < day_ago
+                                                or (s.get("closed") and parse_time(s["closed"]) < day_ago))]
+            st["user_sessions"] = kept[-SESSIONS_KEPT:]
+            return {"id": sid, "session": secret, "expires": expires}
+        if a.all:
+            targets = [s for s in sessions if s.get("closed") is None]
+        elif a.id:
+            targets = [s for s in sessions if s["id"] == a.id]
+            if not targets:
+                raise Refused(f"사용자 세션이 없다: {a.id}")
+        else:
+            sid = session_lookup(st, os.environ.get("ASTERBRAID_USER_SESSION", "").strip(), stamp)
+            if not sid:
+                raise Refused(E_USR_4)
+            targets = [s for s in sessions if s["id"] == sid]
+        for s in targets:
+            if s.get("closed") is None:
+                s["closed"] = stamp
+        return {"closed": [s["id"] for s in targets]}
+
+
+def handoff_dir(root: Path, task_id: str) -> Path:
+    return state_dir(root) / "handoff" / task_id
+
+
+def cmd_handoff(a, root, cfg):
+    if a.action == "show":
+        return show_handoff(a, root)
+    src = Path(a.file) if a.file else None
+    if src is None or not src.is_file():
+        raise Refused(f"인계 노트 파일이 없다: {a.file}")
+    data = src.read_bytes()
+    handoff_check(data)
+    with store(root) as st:
+        t = get(st, a.id)
+        if t["state"] in ("COMPLETED", "CANCELLED"):
+            raise Refused(f"{t['id']}는 {t['state']} 상태라 인계 노트를 쓰지 않는다")
+        meta = t.get("handoff") or {"version": 0, "versions": []}
+        n = meta["version"] + 1
+        d = handoff_dir(root, t["id"])
+        d.mkdir(parents=True, exist_ok=True)
+        tmp = d / f"v{n}.md.{os.getpid()}.tmp"
+        with tmp.open("wb") as fh:
+            fh.write(data)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(str(tmp), str(d / f"v{n}.md"))
+        digest = hashlib.sha256(data).hexdigest()
+        entry = {"n": n, "sha256": digest, "bytes": len(data), "at": now(),
+                 "owner": (st.get("owner") or {}).get("kind", LEGACY_OWNER)}
+        t["handoff"] = {"version": n, "versions": (meta["versions"] + [entry])[-HANDOFF_KEPT:]}
+        for old in d.glob("v*.md"):
+            with contextlib.suppress(ValueError, OSError):
+                if int(old.stem[1:]) <= n - HANDOFF_KEPT:
+                    old.unlink()
+        return {"id": t["id"], "version": n, "sha256": digest, "bytes": len(data)}
+
+
+def show_handoff(a, root):
+    with store(root, write=False) as st:
+        t = get(st, a.id)
+        meta = t.get("handoff")
+    if not meta:
+        return {"id": t["id"], "version": 0, "sha256": None, "bytes": 0, "at": None, "text": None}
+    cur = meta["version"]
+    n = a.version or cur
+    if n > cur:
+        raise Refused(f"인계 노트 v{n}이 없다(최신 v{cur})")
+    entry = next((v for v in meta["versions"] if v["n"] == n), None)
+    if entry is None:
+        raise Refused(f"인계 노트 v{n}은 보관 범위(최근 {HANDOFF_KEPT}판)를 지났다")
+    try:
+        data = (handoff_dir(root, t["id"]) / f"v{n}.md").read_bytes()
+    except OSError:
+        data = None
+    if data is None or hashlib.sha256(data).hexdigest() != entry["sha256"]:
+        raise Refused(f"인계 노트 v{n} 파일이 없거나 기록과 다르다")
+    return {"id": t["id"], "version": n, "sha256": entry["sha256"], "bytes": entry["bytes"], "at": entry["at"],
+            "text": data.decode("utf-8")}
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -1294,18 +1757,35 @@ def main() -> int:
     cmd("metrics", cmd_metrics)
     cmd("limit", cmd_limit, (("pool",), {}), (("n",), {"type": int}))
     cmd("notes-dir", cmd_notes_dir, ID)
+    cmd("owner", cmd_owner, (("action",), {"choices": ["status", "acquire", "release", "token"]}),
+        (("kind",), {"nargs": "?", "default": "", "choices": [""] + list(OWNER_KINDS)}), (("--id",), {"default": ""}),
+        REASON, (("--confirm-stopped",), {"action": "store_true"}))
+    cmd("caller-check", cmd_caller_check, (("value",), {"choices": ["on", "auto"]}))
+    cmd("user-session", cmd_user_session, (("action",), {"choices": ["open", "close", "list"]}),
+        (("--minutes",), {"type": int, "default": 480}), (("--id",), {"default": ""}),
+        (("--all",), {"action": "store_true"}))
+    cmd("handoff", cmd_handoff, (("action",), {"choices": ["write", "show"]}), ID, (("--file",), {"default": ""}),
+        (("--version",), {"type": int, "default": 0}))
     for stream in (sys.stdout, sys.stderr):  # -h·인자 오류도 UTF-8로(Windows 콘솔 인코딩이면 한글이 깨진다)
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="replace")
     a = ap.parse_args()
+    global CALL
+    CALL = classify(a)
     try:
-        out = a.fn(a, main_root(), config())
+        validate_call_input(a)
+        root = main_root()
+        cfg = config()
+        preflight(root)
+        out = a.fn(a, root, cfg)
     except Refused as e:
         print(f"[sched] 거부: {e}", file=sys.stderr)
         return 2
     except Busy as e:
         print(f"[sched] 거부: 상태 잠금을 얻지 못했다({e}). 잠시 뒤 다시 실행한다", file=sys.stderr)
         return 2
+    finally:
+        CALL = dict(CALL_DEFAULT)
     if out is not None:
         print(json.dumps(out, ensure_ascii=False, indent=1))
     return 0

@@ -20,11 +20,13 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import subprocess
 import sys
 from pathlib import Path
+from typing import Mapping
 
 sys.dont_write_bytecode = True  # Hook 폴더에 __pycache__를 남기지 않는다
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -32,6 +34,42 @@ import sched as S  # noqa: E402
 import verify  # noqa: E402
 
 PUBLISH_ATTEMPTS = 3
+
+# M1-PUB (M1-CORE-DESIGN §5.7): 아래는 모두 호출자 확인이 켜진 상태(enforced)에서만 쓴다. 비 enforced는 원본 경로 그대로다.
+# P-1: 통합을 부르는 쪽이 병합 tree 시험 방식을 바꿔칠 수 있는 변수
+VERIFY_OVERRIDES = ("VERIFY_CONFIG", "VERIFY_PYTHON", "VERIFY_GIT", "VERIFY_TARGET_DIR", "VERIFY_BASE_REF")
+# P-2: 병합 tree 시험의 자식 환경에서 빼는 이름
+CHILD_DROP_PREFIXES = ("ASTERBRAID_", "CLAUDE_")
+CHILD_DROP_NAMES = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY",
+                    "GIT_ALTERNATE_OBJECT_DIRECTORIES")
+CHILD_DROP_PARTS = ("TOKEN", "SECRET", "PASSWORD", "PASSWD", "APIKEY", "API_KEY", "ACCESS_KEY", "PRIVATE_KEY",
+                    "CREDENTIAL", "COOKIE")
+GATE_TASK_KEYS = ("id", "state", "head", "branch", "criteria", "risk", "profile", "paths", "forbid", "deps", "evidence",
+                  "verifiers")
+
+
+def child_env(environ: Mapping[str, str]) -> dict:
+    """병합 tree 시험에 넘길 환경(P-2). 이름은 대문자로 바꿔 비교한다."""
+    def dropped(name: str) -> bool:
+        up = name.upper()
+        return (up.startswith(CHILD_DROP_PREFIXES) or up in CHILD_DROP_NAMES
+                or (up.startswith("VERIFY_") and up != "VERIFY_TIMEOUT")
+                or any(part in up for part in CHILD_DROP_PARTS))
+    return {k: v for k, v in environ.items() if not dropped(k)}
+
+
+def gate_fingerprint(st: dict, t: dict) -> str:
+    """통합 시작 때와 반영 직전을 비교할 작업 기록의 지문(P-3)."""
+    preview = t.get("preview") or {}
+    owner = st.get("owner") or {}
+    data = {
+        "task": {k: t.get(k) for k in GATE_TASK_KEYS},
+        "preview": {"approved": preview.get("approved"), "approval": preview.get("approval")},
+        "decisions": sorted([d["id"], d["state"], d.get("choice")] for d in st.get("decisions", {}).values()
+                            if t["id"] in d.get("tasks", [])),
+        "owner": [owner.get("kind"), owner.get("epoch")],
+        "integration_branch": st["integration_branch"]}
+    return hashlib.sha256(json.dumps(data, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
 
 
 def fault(point: str) -> None:
@@ -78,6 +116,11 @@ def prepare(root: Path, cfg: dict, task_id: str):
             return "BLOCKED", f"통합 브랜치 '{integ}'는 보호 브랜치다"
         if dirty(root):
             return "BLOCKED", "메인 체크아웃에 커밋 안 된 변경이 있다"
+        enforced = S.enforced(st)  # M1-PUB: 새 동작은 이 값이 True일 때만
+        if enforced:
+            overrides = [name for name in VERIFY_OVERRIDES if os.environ.get(name)]
+            if overrides:
+                return "BLOCKED", f"통합 환경에 검증 방식을 바꾸는 변수가 있다: {', '.join(overrides)}. 지우고 다시 실행한다"
         merged = bool(t["head"]) and S.is_ancestor(root, t["head"], integ)
         if t["state"] == "COMPLETED":
             return "MERGED", "이미 통합된 작업이다(변경 없음)"
@@ -110,7 +153,10 @@ def prepare(root: Path, cfg: dict, task_id: str):
             return "MERGED", "커밋이 이미 통합 브랜치에 들어 있다"
         base = S.git(root, "rev-parse", integ)
         S.transition(t, "MERGING", "통합 시작", integration_base=base)
-        return None, {"sha": sha, "base": base, "integ": integ, "title": t["title"]}
+        info = {"sha": sha, "base": base, "integ": integ, "title": t["title"]}
+        if enforced:
+            info["gate"] = gate_fingerprint(st, t)
+        return None, info
 
 
 def keep_log(root: Path, tmp: Path, task_id: str) -> str | None:
@@ -150,6 +196,44 @@ def settle(root: Path, cfg: dict, task_id: str, state: str, reason: str, **field
             S.transition(t, state, reason, **fields)
 
 
+def publish_enforced(root: Path, cfg: dict, task_id: str, info: dict, merged: str):
+    """P-3: 병합 tree 시험을 통과한 뒤 state lock 하나 아래에서 다시 검사하고 ff-only로 반영한다.
+    반영했으면 None, 아니면 (status, message)를 돌려준다. 처음 걸린 검사에서 멈춘다."""
+    sha, base, integ = info["sha"], info["base"], info["integ"]
+    with S.store(root) as st:
+        t = S.get(st, task_id)
+        if t["state"] != "MERGING":
+            return "REJECTED", f"publish 재검사: 통합 중 작업 상태가 {t['state']}로 바뀌었다"
+        held = S.hold_reason(st, t, "merge")
+        if held:
+            reason = f"publish 재검사: {held}"
+            S.transition(t, "READY_TO_MERGE", reason)
+            return "REJECTED", reason
+        if gate_fingerprint(st, t) != info["gate"]:
+            reason = "publish 재검사: 통합 중 작업 기록(증거·배정·기준·결정·소유자)이 바뀌었다. 다시 통합한다"
+            S.transition(t, "READY_TO_MERGE", reason)
+            return "REJECTED", reason
+        if S.branch_head(root, t["branch"]) != sha:
+            S.fail(cfg, t, "검증 뒤 작업 브랜치가 바뀌었다. 다시 submit·검증해야 한다", count=False)
+            return "REJECTED", f"작업 브랜치가 검증된 커밋 {sha[:10]}과 다르다. 재작업으로 돌렸다"
+        have, need = len(S.valid_evidence(t)), S.required_verifiers(cfg, t)
+        if have < need:
+            S.transition(t, "READY_TO_MERGE", "publish 재검사: 유효한 검증 증거가 부족하다")
+            return "REJECTED", f"publish 재검사: 유효한 검증 증거가 부족하다(verifier PASS {have}/{need})"
+        if S.git(root, "rev-parse", "--abbrev-ref", "HEAD") != integ:
+            S.transition(t, "READY_TO_MERGE", "테스트 중 메인 체크아웃이 통합 브랜치를 떠났다")
+            return "BLOCKED", (f"테스트하는 동안 메인 체크아웃이 통합 브랜치 '{integ}'를 떠났다. "
+                               "아무 브랜치도 바꾸지 않았다. 통합 브랜치로 돌아온 뒤 다시 통합한다")
+        if S.git(root, "rev-parse", integ) != base or dirty(root):
+            S.transition(t, "READY_TO_MERGE", "테스트 중 통합 브랜치가 바뀌었다")
+            return "STALE", "테스트하는 동안 통합 브랜치가 바뀌었다"
+        code, text = S.run_git(root, "merge", "--ff-only", merged)
+        if code != 0:
+            S.transition(t, "READY_TO_MERGE", "fast-forward 반영 실패")
+            return "BLOCKED", f"통합 브랜치에 반영하지 못했다(변경 없음): {text}"
+    return None
+
+
 def attempt(root: Path, cfg: dict, task_id: str):
     status, info = prepare(root, cfg, task_id)
     if status:
@@ -171,8 +255,10 @@ def attempt(root: Path, cfg: dict, task_id: str):
             return "CONFLICT", f"충돌 파일 {files}. 재작업으로 돌렸다", {"files": files}
         fault("after_temp_merge")
         merged = S.git(tmp, "rev-parse", "HEAD")
+        enforced = "gate" in info  # prepare가 잠금 아래에서 정한 값
         test = subprocess.run([sys.executable, str(Path(verify.__file__)), "--target", str(tmp), "--force"],
-                              capture_output=True, text=True, encoding="utf-8", errors="replace")
+                              capture_output=True, text=True, encoding="utf-8", errors="replace",
+                              env=child_env(os.environ) if enforced else None)
         report = test_report(tmp)
         if test.returncode != 0 or report.get("status") != "PASS" or report.get("commit") != merged:
             reason = (report.get("reason") or test.stderr or "")[-1200:]
@@ -181,6 +267,15 @@ def attempt(root: Path, cfg: dict, task_id: str):
                    + (f", 로그 {kept}" if kept else ""), kind="integration_test")
             return "FAIL", (f"병합 결과가 전체 테스트를 통과하지 못했다. 통합 브랜치는 그대로다."
                             + (f" 전체 로그: {kept}" if kept else "") + f"\n{reason}"), {}
+        if enforced:
+            refused = publish_enforced(root, cfg, task_id, info, merged)
+            if refused:
+                return (*refused, {})
+            fault("after_publish")
+            record_main_pass(root, merged, report)
+            settle(root, cfg, task_id, "COMPLETED", "통합 완료", merged_sha=merged, integration_base=base)
+            return "MERGED", f"'{info['integ']}' {base[:7]} -> {merged[:7]}, 임시 worktree에서 전체 테스트 통과", \
+                {"sha": sha, "merged": merged, "base": base, "tests": report.get("command")}
         # 반영: 메인 체크아웃이 통합 브랜치를 떠났으면(그대로 두면 그 브랜치에 fast-forward된다) 반영하지 않는다
         if S.git(root, "rev-parse", "--abbrev-ref", "HEAD") != info["integ"]:
             settle(root, cfg, task_id, "READY_TO_MERGE", "테스트 중 메인 체크아웃이 통합 브랜치를 떠났다")

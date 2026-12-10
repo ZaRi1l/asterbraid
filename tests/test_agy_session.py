@@ -208,7 +208,8 @@ class Project:
         return [c for c in self.calls() if c[:1] == ["owner"] and c[1:2] != ["status"]]
 
     # --- running the launcher in process ---
-    def run(self, argv, environ=None, tty=True, which=None, stdin_text="", runner_rc=0):
+    def run(self, argv, environ=None, tty=True, which=None, stdin_text="", runner_rc=0, default_which=False):
+        """default_which=True: the launcher's own PATH resolver (no injected `which`)."""
         calls = []
 
         def runner(argv_, cwd=None, env=None):
@@ -216,7 +217,7 @@ class Project:
             return runner_rc
 
         agy = self.agy()
-        which = which or (lambda name: {"agy": agy, "uv": "uv-path"}.get(name))
+        which = None if default_which else (which or (lambda name: {"agy": agy, "uv": "uv-path"}.get(name)))
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), \
                 mock.patch("sys.stdin", io.StringIO(stdin_text)):
@@ -627,6 +628,152 @@ class SessionSubprocessTest(unittest.TestCase):
         found = shutil.which("agy", path=env["PATH"])
         self.assertIsNotNone(found)
         self.assertEqual(os.path.normcase(str(Path(found).parent)), os.path.normcase(str(p.fakebin)))
+
+
+@contextlib.contextmanager
+def chdir(path):
+    old = os.getcwd()
+    os.chdir(str(path))
+    try:
+        yield
+    finally:
+        os.chdir(old)
+
+
+def short_path(path: Path):
+    """The 8.3 short spelling of an existing path, or None when the volume has no short names."""
+    if os.name != "nt":
+        return None
+    import ctypes
+    buf = ctypes.create_unicode_buffer(1024)
+    n = ctypes.windll.kernel32.GetShortPathNameW(str(path), buf, len(buf))
+    if not n or n >= len(buf) or os.path.normcase(buf.value) == os.path.normcase(str(path)):
+        return None
+    return buf.value
+
+
+class SessionAgyLocationTest(unittest.TestCase):
+    """N-AGYFIX: an agy that the repository (project root / cwd) or a relative PATH entry supplies is never
+    started. agy is never executed: the runner is fake and every fake agy would only write invoked.txt."""
+
+    def path_env(self, *folders):
+        """PATH = the given folders, then the real PATH (for uv), with no relative entries from the host."""
+        rest = [e for e in os.environ.get("PATH", "").split(os.pathsep) if e and os.path.isabs(e)]
+        return clean_env(PATH=os.pathsep.join([str(f) for f in folders] + rest))
+
+    def assertRefused(self, p, contains, **kw):
+        rc, out, err, calls = p.run([], **kw)
+        self.assertEqual(rc, 2, err)
+        self.assertIn("[ab-agy] 거부:", err)
+        self.assertIn(contains, err)
+        self.assertEqual(calls, [])
+        self.assertEqual(p.s_calls(), [])
+        self.assertNotIn(TOKEN, out + err)
+        return err
+
+    def assertNotInvoked(self, *folders):
+        for folder in folders:
+            self.assertFalse((Path(folder) / "invoked.txt").exists(), folder)
+
+    def test_agy_location_root_fake_refused(self):
+        p = Project(self)
+        make_fake_agy(p.root)  # repository content: <root>/agy.cmd and <root>/agy
+        old_path = str(p.fakebin) if os.name == "nt" else os.curdir + os.pathsep + str(p.fakebin)
+        with chdir(p.root), mock.patch.dict(os.environ):
+            os.environ.pop("NoDefaultCurrentDirectoryInExePath", None)
+            # positive control: the old resolution (shutil.which, cwd = root) picks the repository's fake
+            old = shutil.which("agy", path=old_path)
+            self.assertIsNotNone(old)
+            self.assertEqual(os.path.normcase(os.path.dirname(os.path.abspath(old))), os.path.normcase(str(p.root)))
+            # the launcher refuses that path as the old resolver returns it (relative, from the cwd) and in
+            # its absolute form (fail closed), and nothing ran
+            self.assertRefused(p, "agy 실행 파일", which=lambda n: shutil.which(n, path=old_path)
+                               if n == "agy" else "uv-path")
+            err = self.assertRefused(p, "프로젝트 루트 안", which=lambda n: os.path.abspath(
+                shutil.which(n, path=old_path)) if n == "agy" else "uv-path")
+            self.assertIn(str(p.root), err)
+            # the launcher's own resolver does not look at the cwd: the fake outside the root is chosen
+            rc, _, err, calls = p.run([], environ=self.path_env(p.fakebin), default_which=True)
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(os.path.normcase(os.path.dirname(calls[0]["argv"][0])), os.path.normcase(str(p.fakebin)))
+        self.assertTrue(os.path.isabs(calls[0]["argv"][0]))
+        self.assertNotInvoked(p.root, p.fakebin)
+
+    def test_agy_location_root_subfolder_on_path(self):
+        p = Project(self)
+        sub = make_fake_agy(p.root / "도구 bin")
+        with chdir(p.tmp):
+            self.assertRefused(p, "프로젝트 루트 안", environ=self.path_env(sub), default_which=True)
+            variants = {"upper": str(sub).upper(), "lower": str(sub).lower()} if os.name == "nt" else {}
+            if os.name == "nt":
+                variants["drive"] = str(sub)[0].swapcase() + str(sub)[1:]
+                junction = p.tmp / "링크 bin"
+                import _winapi
+                _winapi.CreateJunction(str(sub), str(junction))
+                self.addCleanup(lambda: os.path.lexists(str(junction)) and os.rmdir(str(junction)))
+                variants["junction"] = str(junction)
+            for label, folder in variants.items():
+                with self.subTest(form=label):
+                    self.assertRefused(p, "프로젝트 루트 안", environ=self.path_env(folder), default_which=True)
+            # the check itself (also for an injected resolver): every spelling of a root file is refused
+            for label, folder in variants.items():
+                with self.subTest(check=label):
+                    with self.assertRaises(p.mod.Refused):
+                        p.mod.check_agy_location(os.path.join(folder, "agy.cmd"), p.root)
+        self.assertNotInvoked(sub)
+
+    def test_agy_location_short_name(self):
+        p = Project(self)
+        sub = make_fake_agy(p.root / "도구 bin long folder name")
+        short = short_path(sub)
+        if short is None:
+            self.skipTest("8.3 short names are not available on this volume")
+        with chdir(p.tmp):
+            self.assertRefused(p, "프로젝트 루트 안", environ=self.path_env(short), default_which=True)
+        self.assertNotInvoked(sub)
+
+    def test_agy_location_cwd(self):
+        p = Project(self)
+        work = p.tmp / "작업 폴더 cwd"
+        sub = make_fake_agy(work / "bin")
+        with chdir(work):
+            self.assertRefused(p, "현재 폴더(cwd) 안", environ=self.path_env(sub), default_which=True)
+            self.assertRefused(p, "현재 폴더(cwd) 안", which=lambda n: str(sub / "agy.cmd") if n == "agy" else "uv")
+        self.assertNotInvoked(sub)
+
+    def test_agy_location_relative_path_entries(self):
+        p = Project(self)
+        make_fake_agy(p.root)
+        rel = make_fake_agy(p.root / "상대 bin")
+        with chdir(p.root):
+            for entry in (os.curdir, "", "상대 bin", "." + os.sep + "상대 bin"):
+                with self.subTest(entry=entry):
+                    env = self.path_env(p.fakebin)
+                    env["PATH"] = entry + os.pathsep + env["PATH"]
+                    self.assertRefused(p, "상대 PATH", environ=env, default_which=True)
+            # an injected resolver that hands back a relative path is refused too
+            self.assertRefused(p, "상대 경로", which=lambda n: "agy.cmd" if n == "agy" else "uv")
+            # a relative entry with no agy in it is not searched and not an error
+            env = self.path_env(p.fakebin)
+            env["PATH"] = "없는 폴더" + os.pathsep + env["PATH"]
+            rc, _, err, calls = p.run([], environ=env, default_which=True)
+            self.assertEqual(rc, 0, err)
+            self.assertEqual(os.path.normcase(os.path.dirname(calls[0]["argv"][0])), os.path.normcase(str(p.fakebin)))
+        self.assertNotInvoked(p.root, rel, p.fakebin)
+
+    def test_agy_location_outside_root_allowed(self):
+        p = Project(self)
+        elsewhere = Path(tempfile.mkdtemp(prefix="agy cwd 다른 곳 ")).resolve()
+        self.addCleanup(shutil.rmtree, str(elsewhere), True)
+        with chdir(elsewhere):
+            path = self.path_env(p.fakebin)
+            found = p.mod.resolve_executable("agy", path)
+            self.assertEqual(os.path.normcase(os.path.dirname(found)), os.path.normcase(str(p.fakebin)))
+            self.assertEqual(p.mod.check_agy_location(found, p.root), found)
+            rc, _, err, calls = p.run(["--effort", "high"], environ=path, default_which=True)
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(calls[0]["argv"], [found, "--agent", "manager", "--settings", p.settings(), "--effort", "high"])
+        self.assertNotInvoked(p.fakebin)
 
 
 class SessionRealCoreTest(unittest.TestCase):

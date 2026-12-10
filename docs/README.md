@@ -19,6 +19,8 @@ Phase 0~3 조사 및 후보 분석 초안 작성 완료. Phase 4 사용자 논�
 
 Core 중심 Runtime 및 다중 UI 병행 승인: [ADR-0007](adr/0007-core-centered-runtime.md).
 
+모듈 설치 및 프로젝트 관리 승인: [ADR-0008](adr/0008-modular-installation-and-project-management.md).
+
 ## 진행 순서
 - Phase 0: [AsterBraid 조사](phase-0-asterbraid.md)
 - Phase 1: [Paseo 조사](phase-1-paseo.md)

@@ -247,27 +247,55 @@ function acquireLock(lock: string): void {
   }
 }
 
-function trimRecent<T>(rec: Record<string, T>, max: number, at: (v: T) => string): Record<string, T> {
+/**
+ * 상한을 넘으면 keep이 아닌 항목 중 at이 오래된 것부터 버린다(같으면 삽입 순서). keep 항목은 버리지 않는다.
+ * keep만으로 상한을 넘으면 넘긴 채 둔다(REV2 §R2-C 제외 규칙).
+ */
+function trimRecent<T>(rec: Record<string, T>, max: number, at: (v: T) => string, keep: (v: T) => boolean): Record<string, T> {
   const entries = Object.entries(rec);
   if (entries.length <= max) return rec;
-  const ordered = entries.map((e, i) => ({ e, i })).sort((a, b) => {
+  const candidates = entries.map((e, i) => ({ e, i })).filter(({ e }) => !keep(e[1])).sort((a, b) => {
     const x = at(a.e[1]);
     const y = at(b.e[1]);
     return x < y ? -1 : x > y ? 1 : a.i - b.i;
   });
+  const drop = new Set(candidates.slice(0, Math.min(candidates.length, entries.length - max)).map(({ e }) => e[0]));
   const out: Record<string, T> = {};
-  for (const { e } of ordered.slice(ordered.length - max)) out[e[0]] = e[1];
+  for (const [k, v] of entries) if (!drop.has(k)) out[k] = v;
   return out;
 }
 
+function liveBindings(l: Ledger): { ids: Set<string>; jobIds: Set<string> } {
+  const ids = new Set<string>();
+  const jobIds = new Set<string>();
+  for (const b of Object.values(l.dispatches)) {
+    if (b.phase === "FINISHED" || b.phase === "ABANDONED") continue;
+    ids.add(b.dispatchId);
+    if (b.verifyJobId) jobIds.add(b.verifyJobId);
+  }
+  return { ids, jobIds };
+}
+
 function trim(l: Ledger): void {
-  l.operations = trimRecent(l.operations, LIMITS.operations, (o) => o.at);
-  l.jobs = trimRecent(l.jobs, LIMITS.jobs, (j) => j.startedAt);
+  const live = liveBindings(l);
+  l.operations = trimRecent(l.operations, LIMITS.operations, (o) => o.at,
+    (o) => o.result?.code === "UNKNOWN" || (o.dispatchId !== null && live.ids.has(o.dispatchId)));
+  l.jobs = trimRecent(l.jobs, LIMITS.jobs, (j) => j.startedAt, (j) => j.state === "running" || live.jobIds.has(j.jobId));
   if (l.events.length > LIMITS.events) l.events = l.events.slice(l.events.length - LIMITS.events);
   if (l.retiredManagers.length > LIMITS.retiredManagers) l.retiredManagers = l.retiredManagers.slice(l.retiredManagers.length - LIMITS.retiredManagers);
   for (const b of Object.values(l.dispatches)) {
     if (b.history.length > LIMITS.history) b.history = b.history.slice(b.history.length - LIMITS.history);
   }
+}
+
+/** 검토 권장 R1: 제외 항목 때문에 상한의 2배를 넘으면 ab_status의 ledger 경고로 싣는다. 비밀 없음. */
+export function ledgerWarnings(l: Ledger): string[] {
+  const out: string[] = [];
+  const ops = Object.keys(l.operations).length;
+  const jobs = Object.keys(l.jobs).length;
+  if (ops > LIMITS.operations * 2) out.push(`operations ${ops}개(상한 ${LIMITS.operations}의 2배 초과, 결과 불명·진행 중 기록이 쌓였다. ab_recover_status로 확인한다)`);
+  if (jobs > LIMITS.jobs * 2) out.push(`jobs ${jobs}개(상한 ${LIMITS.jobs}의 2배 초과, 실행 중·진행 중 binding의 job이 쌓였다. ab_recover_status로 확인한다)`);
+  return out;
 }
 
 function appendDurable(file: string, text: string): void {

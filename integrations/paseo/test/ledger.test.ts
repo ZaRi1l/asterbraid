@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
-  bodyHash, emptyLedger, journalPath, LedgerBusy, LedgerCorrupt, LedgerTampered, ledgerPaths, normPath, projectKeyOf, readLedger, updateLedger,
+  bodyHash, emptyLedger, journalPath, LedgerBusy, LedgerCorrupt, LedgerTampered, ledgerPaths, ledgerWarnings, normPath, projectKeyOf, readLedger, updateLedger,
 } from "../server/ledger.ts";
 import type { Ledger, OperationRecord } from "../shared/contracts.ts";
 
@@ -300,5 +300,146 @@ test("LE-6 공백·한글 commonDir 정상, normPath 정규화", () => {
     }
   } finally {
     cleanup(resolve(dir, "..", ".."));
+  }
+});
+
+const exits: Promise<number | null>[] = [];
+function holdLock(lock: string, ms: number): Promise<void> {
+  // 다른 프로세스가 잠금을 ms 동안 쥔다. 잠금을 만든 뒤 "held"를 출력한다.
+  const code = `
+const fs = require("node:fs");
+const fd = fs.openSync(process.argv[1], "wx"); fs.writeSync(fd, "{}"); fs.closeSync(fd);
+process.stdout.write("held\\n");
+setTimeout(() => { fs.unlinkSync(process.argv[1]); }, ${ms});
+`;
+  return new Promise((res, rej) => {
+    const p = spawn(process.execPath, ["-e", code, lock], { env: childEnv(), stdio: ["ignore", "pipe", "pipe"] });
+    let ready = false;
+    exits.push(new Promise((r) => p.on("close", (c: number | null) => r(c))));
+    p.stdout!.on("data", () => { if (!ready) { ready = true; res(); } });
+    p.on("close", (c: number | null) => { if (!ready) rej(new Error(`child exit ${c}`)); });
+  });
+}
+
+test("LE-8 다른 프로세스가 잠금을 3초 쥔 동안 readLedger는 기다려 성공 / 11초면 LedgerBusy", async () => {
+  const dir = tmpCommon();
+  try {
+    bump(dir, 1);
+    const { lock } = ledgerPaths(dir);
+    await holdLock(lock, 3000);
+    const t0 = Date.now();
+    assert.equal(readLedger(dir)!.integrity.revision, 1);
+    assert.ok(Date.now() - t0 >= 2000, "기다렸다");
+    await Promise.all(exits.splice(0));
+    await holdLock(lock, 11000);
+    assert.throws(() => readLedger(dir), LedgerBusy);
+    await Promise.all(exits.splice(0));
+    assert.equal(readLedger(dir)!.integrity.revision, 1);
+  } finally {
+    cleanup(dir);
+  }
+});
+
+test("LE-9 updateLedger fn이 throw / Promise 반환 → 파일·journal·revision 불변, 예외 전달", () => {
+  const dir = tmpCommon();
+  try {
+    bump(dir, 2);
+    const { file } = ledgerPaths(dir);
+    const before = [readFileSync(file, "utf8"), readFileSync(journalPath(dir), "utf8")];
+    const boom = new Error("boom");
+    assert.throws(() => updateLedger(dir, projectKeyOf(dir), (l) => { l.events.push("x"); throw boom; }), (e: unknown) => e === boom);
+    assert.throws(() => updateLedger(dir, projectKeyOf(dir), (l) => { l.events.push("y"); return Promise.resolve(1); }), /동기/);
+    assert.deepEqual([readFileSync(file, "utf8"), readFileSync(journalPath(dir), "utf8")], before);
+    assert.equal(readLedger(dir)!.integrity.revision, 2);
+    assert.ok(!existsSync(ledgerPaths(dir).lock));
+  } finally {
+    cleanup(dir);
+  }
+});
+
+function opRec(i: number, code: "OK" | "UNKNOWN", dispatchId: string | null): OperationRecord {
+  return {
+    tool: "ab_fail", argsSha256: "a", at: new Date(Date.UTC(2026, 0, 1, 0, 0, 0, i)).toISOString(), dispatchId,
+    result: { ok: code === "OK", code, data: null, currentRevision: null, operationId: null, safeMessage: "" },
+  };
+}
+function fakeBinding(id: string, phase: Ledger["dispatches"][string]["phase"], verifyJobId: string | null = null): Ledger["dispatches"][string] {
+  return { dispatchId: id, phase, history: [], verifyJobId } as unknown as Ledger["dispatches"][string];
+}
+function job(id: string, state: "running" | "done", i: number): Ledger["jobs"][string] {
+  return { jobId: id, kind: "verify", taskId: "T", sha: null, state, code: null, summary: "", startedAt: new Date(i * 1000).toISOString(), endedAt: null };
+}
+
+test("LE-10 operations 600개(대기 UNKNOWN 50, 비종결 binding 30, 확정·종결 520) → 500, 제외 80 유지, 가장 오래된 확정 100개 버림", () => {
+  const dir = tmpCommon();
+  try {
+    updateLedger(dir, projectKeyOf(dir), (l) => {
+      l.dispatches.live = fakeBinding("live", "RUNNING");
+      l.dispatches.done = fakeBinding("done", "FINISHED");
+      // 제외 항목을 가장 오래된 쪽에 둔다(시간만으로 자르면 버려질 자리)
+      for (let i = 0; i < 50; i++) l.operations[`u${i}`] = opRec(i, "UNKNOWN", null);
+      for (let i = 0; i < 30; i++) l.operations[`b${i}`] = opRec(50 + i, "OK", "live");
+      for (let i = 0; i < 520; i++) l.operations[`c${i}`] = opRec(80 + i, "OK", i % 2 ? "done" : null);
+    });
+    const l = readLedger(dir)!;
+    assert.equal(Object.keys(l.operations).length, 500);
+    for (let i = 0; i < 50; i++) assert.ok(`u${i}` in l.operations);
+    for (let i = 0; i < 30; i++) assert.ok(`b${i}` in l.operations);
+    for (let i = 0; i < 100; i++) assert.ok(!(`c${i}` in l.operations), `c${i}`);
+    for (let i = 100; i < 520; i++) assert.ok(`c${i}` in l.operations);
+  } finally {
+    cleanup(dir);
+  }
+});
+
+test("LE-11 jobs: running 60 + 비종결 verifyJobId done 50 + 그 밖 done 40 → 제외 110만 / 제외 항목만 120 → 모두 남음", () => {
+  const dir = tmpCommon();
+  try {
+    updateLedger(dir, projectKeyOf(dir), (l) => {
+      for (let i = 0; i < 40; i++) l.jobs[`o${i}`] = job(`o${i}`, "done", 1000 + i);
+      for (let i = 0; i < 60; i++) l.jobs[`r${i}`] = job(`r${i}`, "running", i);
+      for (let i = 0; i < 50; i++) {
+        l.jobs[`v${i}`] = job(`v${i}`, "done", 100 + i);
+        l.dispatches[`d${i}`] = fakeBinding(`d${i}`, "ATTENTION", `v${i}`);
+      }
+    });
+    const l = readLedger(dir)!;
+    assert.equal(Object.keys(l.jobs).length, 110);
+    assert.ok(Object.keys(l.jobs).every((k) => !k.startsWith("o")));
+  } finally {
+    cleanup(dir);
+  }
+  const dir2 = tmpCommon();
+  try {
+    updateLedger(dir2, projectKeyOf(dir2), (l) => {
+      for (let i = 0; i < 120; i++) l.jobs[`r${i}`] = job(`r${i}`, "running", i);
+    });
+    assert.equal(Object.keys(readLedger(dir2)!.jobs).length, 120);
+    bump(dir2, 1);
+    assert.equal(Object.keys(readLedger(dir2)!.jobs).length, 120, "다음 쓰기에서도 유지");
+  } finally {
+    cleanup(dir2);
+  }
+});
+
+test("LE-12 (검토 R1) 제외 항목 포함 총량이 상한의 2배를 넘으면 ledgerWarnings에 경고, 아니면 빈 목록", () => {
+  const dir = tmpCommon();
+  try {
+    const key = projectKeyOf(dir);
+    updateLedger(dir, key, (l) => {
+      for (let i = 0; i < 1000; i++) l.operations[`u${i}`] = opRec(i, "UNKNOWN", null);
+      for (let i = 0; i < 200; i++) l.jobs[`r${i}`] = job(`r${i}`, "running", i);
+    });
+    assert.deepEqual(ledgerWarnings(readLedger(dir)!), []);
+    updateLedger(dir, key, (l) => {
+      l.operations.extra = opRec(2000, "UNKNOWN", null);
+      l.jobs.extra = job("extra", "running", 0);
+    });
+    const w = ledgerWarnings(readLedger(dir)!);
+    assert.equal(w.length, 2);
+    assert.match(w[0], /operations 1001개/);
+    assert.match(w[1], /jobs 201개/);
+  } finally {
+    cleanup(dir);
   }
 });

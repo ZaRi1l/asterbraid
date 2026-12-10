@@ -1,0 +1,2 @@
+# settings.json은 agy_rules.settings_bytes()와 바이트가 같아야 한다(테스트 HK-4). 체크아웃 줄 끝 변환을 막는다.
+settings.json text eol=lf

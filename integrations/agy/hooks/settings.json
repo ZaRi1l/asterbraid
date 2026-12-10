@@ -1,0 +1,43 @@
+{
+  "permissions": {
+    "deny": [
+      "command(regex:.*(^|[\\s;&|(/\\\\\"'])[Gg][Ii][Tt](\\.[Ee][Xx][Ee])?[\"']?(\\s+(-[Cc]|--git-dir|--work-tree|--namespace|--config-env|--attr-source|--exec-path|--super-prefix)\\s+(\"[^\"]*\"|'[^']*'|[^\\s;&|\"'-])(\"[^\"]*\"|'[^']*'|[^\\s;&|\"'])*|\\s+--?[A-Za-z][A-Za-z0-9-]*(=(\"[^\"]*\"|'[^']*'|[^\\s;&|\"'])+)?)*\\s+(push|send-pack)($|[\\s;&|)\"']).*)",
+      "command(regex:.*(^|[\\s;&|(/\\\\\"'])[Gg][Hh](\\.[Ee][Xx][Ee])?[\"']?\\s+pr\\s+(create|merge)($|[\\s;&|)\"']).*)",
+      "command(regex:.*(^|[;&|\\r\\n]|\\$\\(|\\b[Cc][Mm][Dd](\\.[Ee][Xx][Ee])?\\s+/[CcKk]|\\b(start|call|wsl|bash|sh|pwsh|powershell)(\\.exe)?(\\s+[-/][A-Za-z]+)*)\\s*(&\\s*)?[\"']?(\"[^\"]*[\\\\/]|'[^']*[\\\\/]|[^\\s;&|\"']*[\\\\/])?([Aa][Gg][Yy]|[Aa][Nn][Tt][Ii][Gg][Rr][Aa][Vv][Ii][Tt][Yy])(\\.[Ee][Xx][Ee]|\\.[Cc][Mm][Dd])?[\"']?($|[\\s;&|)\"']).*)",
+      "command(regex:.*([Aa][Bb]-[Aa][Gg][Yy]|asterbraid[\\\\/]+session\\.py).*)",
+      "command(regex:.*\\.claude[\\\\/]+hooks[\\\\/]+(sched|integrate|finalize|model_config|verify)\\.py.*)",
+      "command(regex:.*\\b(owner\\s+(acquire|release|token)|caller-check|user-session\\s+open)\\b.*)",
+      "command(regex:.*\\bdecide\\s+(answer|comment|cancel)\\s+[\"']?HOLD-.*)",
+      "command(regex:.*--replaces[\\s=]+[\"']?HOLD-.*)",
+      "command(regex:.*claude-auto.*)",
+      "command(regex:.*\\.asterbraid-tmp[\\\\/]+_agy.*)",
+      "command(regex:.*ASTERBRAID_(MANAGER_TOKEN|USER_SESSION|VERIFIER_TOKEN).*)",
+      "command(regex:^\\s*(set|env|printenv|[Gg]et-[Cc]hild[Ii]tem\\s+env:|gci\\s+env:|dir\\s+env:|ls\\s+env:)\\s*$)",
+      "command(regex:.*\\.gemini([\\\\/\"'\\s]|$).*)",
+      "command(regex:.*(^|[\\s\"'\\\\/=<>])\\.env(\\.[A-Za-z0-9_.-]+)?($|[\\s\"'\\\\/;&|<>)]).*)",
+      "command(regex:.*\\.(pem|key)($|[\\s\"';&|<>)]).*)",
+      "read_file(**/.env)",
+      "read_file(**/.env.*)",
+      "read_file(**/*.pem)",
+      "read_file(**/*.key)",
+      "read_file(**/.gemini/**)",
+      "write_file(.git/**)",
+      "write_file(.agents/**)",
+      "write_file(.asterbraid-tmp/_agy/**)",
+      "write_file(.claude/hooks/**)",
+      "write_file(.claude/agents/**)",
+      "write_file(.claude/skills/**)",
+      "write_file(.claude/previewUI/**)",
+      "write_file(.claude/settings.json)",
+      "write_file(.claude/settings.local.json)",
+      "write_file(.claude/asterbraid.md)"
+    ],
+    "ask": [
+      "command(regex:.*(^|[\\s;&|(/\\\\\"'])[Gg][Ii][Tt](\\.[Ee][Xx][Ee])?[\"']?(\\s+(-[Cc]|--git-dir|--work-tree|--namespace|--config-env|--attr-source|--exec-path|--super-prefix)\\s+(\"[^\"]*\"|'[^']*'|[^\\s;&|\"'-])(\"[^\"]*\"|'[^']*'|[^\\s;&|\"'])*|\\s+--?[A-Za-z][A-Za-z0-9-]*(=(\"[^\"]*\"|'[^']*'|[^\\s;&|\"'])+)?)*\\s+rebase($|[\\s;&|)\"']).*)",
+      "command(regex:.*(^|[\\s;&|(/\\\\\"'])[Gg][Ii][Tt](\\.[Ee][Xx][Ee])?[\"']?(\\s+(-[Cc]|--git-dir|--work-tree|--namespace|--config-env|--attr-source|--exec-path|--super-prefix)\\s+(\"[^\"]*\"|'[^']*'|[^\\s;&|\"'-])(\"[^\"]*\"|'[^']*'|[^\\s;&|\"'])*|\\s+--?[A-Za-z][A-Za-z0-9-]*(=(\"[^\"]*\"|'[^']*'|[^\\s;&|\"'])+)?)*\\s+reset\\s+(.*\\s)?--hard($|[\\s;&|)\"']).*)",
+      "command(regex:.*(^|[\\s;&|(/\\\\\"'])[Gg][Ii][Tt](\\.[Ee][Xx][Ee])?[\"']?(\\s+(-[Cc]|--git-dir|--work-tree|--namespace|--config-env|--attr-source|--exec-path|--super-prefix)\\s+(\"[^\"]*\"|'[^']*'|[^\\s;&|\"'-])(\"[^\"]*\"|'[^']*'|[^\\s;&|\"'])*|\\s+--?[A-Za-z][A-Za-z0-9-]*(=(\"[^\"]*\"|'[^']*'|[^\\s;&|\"'])+)?)*\\s+branch\\s+(.*\\s)?(-[A-CE-Za-z]*D[A-Za-z]*|-[A-Zabceg-z]*(d[A-Za-eg-z]*f|f[A-Zabce-z]*d)[A-Za-z]*|(-d|--delete)\\s+(.{0,200}\\s)?(-f|--force)|(-f|--force)\\s+(.{0,200}\\s)?(-d|--delete))($|[\\s;&|)\"']).*)",
+      "command(regex:.*(^|[\\s;&|(/\\\\\"'])[Gg][Ii][Tt](\\.[Ee][Xx][Ee])?[\"']?(\\s+(-[Cc]|--git-dir|--work-tree|--namespace|--config-env|--attr-source|--exec-path|--super-prefix)\\s+(\"[^\"]*\"|'[^']*'|[^\\s;&|\"'-])(\"[^\"]*\"|'[^']*'|[^\\s;&|\"'])*|\\s+--?[A-Za-z][A-Za-z0-9-]*(=(\"[^\"]*\"|'[^']*'|[^\\s;&|\"'])+)?)*\\s+remote\\s+(add|set-url|remove|rm|rename)($|[\\s;&|)\"']).*)",
+      "command(regex:.*(^|[\\s;&|(/\\\\\"'])[Gg][Ii][Tt](\\.[Ee][Xx][Ee])?[\"']?(\\s+(-[Cc]|--git-dir|--work-tree|--namespace|--config-env|--attr-source|--exec-path|--super-prefix)\\s+(\"[^\"]*\"|'[^']*'|[^\\s;&|\"'-])(\"[^\"]*\"|'[^']*'|[^\\s;&|\"'])*|\\s+--?[A-Za-z][A-Za-z0-9-]*(=(\"[^\"]*\"|'[^']*'|[^\\s;&|\"'])+)?)*\\s+update-ref($|[\\s;&|)\"']).*)"
+    ]
+  }
+}

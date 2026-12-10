@@ -275,7 +275,7 @@
       "reason": null,
       "enforcement": null,
       "expected": "one agent after restart",
-      "actual": "agents with label after restart: 1; returned {'agentId': '96134b7c-da87-4b6c-9adb-a5bd8e8a8908', 'workspaceId': 'wks_d68f7623bc253a77', 'cwd': 'C:\\\\Users\\\\User\\\\AppData\\\\Local\\\\Temp\\\\abpoc-71ab7993\\\\wt\\\\impl-1'}",
+      "actual": "agents with label after restart: 1; returned {'agentId': '96134b7c-da87-4b6c-9adb-a5bd8e8a8908', 'workspaceId': 'wks_d68f7623bc253a77', 'cwd': '<run>\\\\wt\\\\impl-1'}",
       "evidence": [
         "runs/71ab7993/F3.log"
       ],

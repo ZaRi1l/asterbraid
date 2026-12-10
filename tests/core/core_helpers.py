@@ -129,6 +129,14 @@ def manager_env(fence: str, token: str) -> dict:
     return env
 
 
+def verifier_env(env: dict | None, start_out: dict) -> dict:
+    """M1-EVID: enforced 배정(`start --pool verify`)이 돌려준 verifier 토큰을 증거 호출 환경에 더한다(legacy는 그대로)."""
+    full = dict(env or {})
+    if "verifier_token" in start_out:
+        full["ASTERBRAID_VERIFIER_TOKEN"] = start_out["verifier_token"]
+    return full
+
+
 def acquire(case, kind: str, secret: str, *extra) -> tuple:
     out = ok(case, "owner", "acquire", kind, *extra, env=session_env(secret))
     return out["fence"], out["manager_token"]
@@ -235,8 +243,9 @@ class CoreCase(test_asterbraid.ModsCase):
         sha = self.repo.git("rev-parse", "HEAD", cwd=wt)
         n = verifiers or (2 if kw.get("risk") == "high" else 1)
         for i in range(1, n + 1):
-            self.c_ok("start", tid, "--pool", "verify", "--agent", f"v{i}", env=env)
-            self.c_ok("evidence", tid, "--verifier", f"v{i}", "--verdict", "PASS", "--sha", sha, env=env)
+            out = self.c_ok("start", tid, "--pool", "verify", "--agent", f"v{i}", env=env)
+            self.c_ok("evidence", tid, "--verifier", f"v{i}", "--verdict", "PASS", "--sha", sha,
+                      env=verifier_env(env, out))
         self.assertEqual(self.state(tid)["state"], "READY_TO_MERGE")
         return wt
 

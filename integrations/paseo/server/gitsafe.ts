@@ -56,7 +56,10 @@ const READ_COMMANDS = new Set(["status", "diff", "rev-parse", "config", "ls-file
 
 const ENV_DROP_PREFIX = ["ASTERBRAID_", "CLAUDE_", "PASEO_"];
 const ENV_DROP_EXACT = new Set(["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY",
-  "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_CONFIG", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT"]);
+  "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_CONFIG", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT",
+  // §5.2.3보다 넓힌 것: 안전 git이 외부 프로그램을 부르는 길(실행 폴더·ssh·askpass·외부 diff).
+  // GIT_CONFIG_GLOBAL·GIT_CONFIG_SYSTEM은 남긴다. Core가 부르는 git과 같은 설정을 지문에 담아야 한다.
+  "GIT_EXEC_PATH", "GIT_SSH", "GIT_SSH_COMMAND", "GIT_ASKPASS", "SSH_ASKPASS", "GIT_EXTERNAL_DIFF"]);
 const ENV_DROP_PART = ["TOKEN", "SECRET", "PASSWORD", "PASSWD", "APIKEY", "API_KEY", "ACCESS_KEY", "PRIVATE_KEY",
   "CREDENTIAL", "COOKIE"];
 
@@ -279,6 +282,13 @@ export async function restore(checkout: string, sha: string, expectedFingerprint
   if (fp.sha256 !== expectedFingerprint) {
     throw new UnsafeGitError([], "checkout의 git 실행 설정·hook이 바뀌어 복원하지 않는다");
   }
+  // HEAD가 브랜치를 가리키면 reset --soft가 그 브랜치 ref(통합 브랜치일 수도 있다)를 움직인다.
+  // detached HEAD일 때만 복원한다. 어떤 브랜치 ref도 bridge가 움직이지 않는다.
+  const sym = await safeGit(checkout, ["symbolic-ref", "-q", "HEAD"]);
+  if (sym.exitCode === 0) {
+    throw new UnsafeGitError([], "검증 checkout의 HEAD가 브랜치에 붙어 있어 복원하지 않는다(브랜치 ref를 움직이지 않는다)");
+  }
+  if (sym.exitCode !== 1) throw new Error(`git symbolic-ref 실패: ${sym.stderr.trim().slice(0, 500)}`);
   await gitOk(checkout, ["reset", "-q", "--soft", sha]);
   await gitOk(checkout, ["read-tree", sha]);
   await gitOk(checkout, ["checkout-index", "-a", "-f"]);
@@ -319,10 +329,43 @@ export async function plainDiff(repo: string, base: string, sha: string, path?: 
 /**
  * §5.10.2·§5.7.3 checkout 정리: 그 checkout에서만 `git clean -fdq`(-x 없음) 뒤 `git worktree remove`(force 없음).
  * remove가 거부되면(추적 파일 수정 등) 지우지 않고 "kept".
+ * 대상 확인을 못 맞추면 아무것도 지우지 않고 "kept": checkout ≠ root, 같은 common dir, checkout이 자기 toplevel,
+ * root의 `git worktree list`에 연결 worktree(첫 항목 = 메인 제외)로 등록. 경로는 realpath·드라이브 대소문자로 맞춘다.
  */
 export async function removeCheckout(root: string, checkout: string): Promise<"removed" | "kept"> {
-  const cleaned = await safeGit(checkout, ["clean", "-fdq"]);
+  const target = await registeredLinkedWorktree(root, checkout);
+  if (target === null) return "kept";
+  const cleaned = await safeGit(target, ["clean", "-fdq"]);
   if (cleaned.exitCode !== 0) return "kept";
-  const r = await safeGit(root, ["worktree", "remove", "--end-of-options", checkout]);
+  const r = await safeGit(root, ["worktree", "remove", "--end-of-options", target]);
   return r.exitCode === 0 ? "removed" : "kept";
+}
+
+function samePath(a: string, b: string): boolean {
+  return process.platform === "win32" ? a.toLowerCase() === b.toLowerCase() : a === b;
+}
+
+/** checkout이 root 저장소에 등록된 연결 worktree면 git이 기록한 경로, 아니면 null. */
+async function registeredLinkedWorktree(root: string, checkout: string): Promise<string | null> {
+  const cwdRoot = process.cwd();
+  const rootCanon = canonPath(root, cwdRoot);
+  const checkoutCanon = canonPath(checkout, cwdRoot);
+  if (samePath(rootCanon, checkoutCanon)) return null;
+  const info = async (dir: string): Promise<string[] | null> => {
+    const r = await safeGit(dir, ["rev-parse", "--path-format=absolute", "--git-common-dir", "--show-toplevel"]);
+    if (r.exitCode !== 0) return null;
+    const lines = r.stdout.toString("utf8").split(/\r?\n/);
+    return lines[0] && lines[1] ? [canonPath(lines[0], dir), canonPath(lines[1], dir)] : null;
+  };
+  const ri = await info(root);
+  const ci = await info(checkout);
+  if (ri === null || ci === null) return null;
+  if (!samePath(ri[0], ci[0]) || !samePath(ci[1], checkoutCanon)) return null;
+  const list = await safeGit(root, ["worktree", "list", "--porcelain", "-z"]);
+  if (list.exitCode !== 0) return null;
+  const paths = list.stdout.toString("utf8").split("\0").filter((l) => l.startsWith("worktree ")).map((l) => l.slice(9));
+  for (const p of paths.slice(1)) {
+    if (samePath(canonPath(p, root), checkoutCanon)) return p;
+  }
+  return null;
 }

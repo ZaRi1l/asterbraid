@@ -250,14 +250,22 @@ for (const autocrlf of [true, false]) {
     writeFileSync(join(v, "new.txt"), "new\n");
     git(v, "add", "-A");
     git(v, "commit", "-q", "-m", "verifier commit");
+    // 브랜치를 만들고 거기서 커밋한 뒤 다시 detached로 돌아온다(붙은 채면 GS-4b가 거부를 확인한다).
     git(v, "switch", "-q", "-c", "side");
+    writeFileSync(join(v, "a.txt"), "on side\n");
+    git(v, "commit", "-q", "-am", "side commit");
+    const sideHead = git(v, "rev-parse", "HEAD");
+    git(v, "checkout", "-q", "--detach");
     writeFileSync(join(v, "dir", "b.txt"), "b2\n");
     git(v, "add", "dir/b.txt");
     writeFileSync(join(v, "untracked.txt"), "u\n");
     rmSync(join(v, "dir", "b.txt"));
+    const refsBefore = git(repo.root, "for-each-ref", "--format=%(refname) %(objectname)", "refs/heads");
 
     await restore(v, repo.c1, snap0.gitFingerprint);
     assert.equal(git(v, "rev-parse", "HEAD"), repo.c1);
+    assert.equal(git(repo.root, "rev-parse", "side"), sideHead, "restore가 브랜치 ref를 움직였다");
+    assert.equal(git(repo.root, "for-each-ref", "--format=%(refname) %(objectname)", "refs/heads"), refsBefore);
     assert.equal(git(v, "status", "--porcelain=v1", "--untracked-files=no"), "");
     assert.equal(readFileSync(join(v, ".asterbraid-tmp", "note.txt"), "utf8"), "keep");
     assert.ok(!existsSync(join(v, "new.txt")));
@@ -274,6 +282,42 @@ test("GS-4r restore는 SHA40이 아닌 sha를 git 호출 없이 거부한다", a
   const fp = await fingerprint(repo.root);
   await assert.rejects(restore(repo.root, "HEAD", fp.sha256), InvalidGitArg);
   await assert.rejects(restore(repo.root, "--hard", fp.sha256), InvalidGitArg);
+});
+
+function headsOf(repo: Repo): string {
+  return git(repo.root, "for-each-ref", "--format=%(refname) %(objectname)", "refs/heads");
+}
+
+test("GS-4b 검증자가 다른 브랜치로 switch한 checkout은 restore가 거부하고 어떤 브랜치 ref도 움직이지 않는다", async () => {
+  const repo = newRepo();
+  writeFileSync(join(repo.root, "a.txt"), "c2\n");
+  git(repo.root, "commit", "-q", "-am", "c2");
+  const c2 = git(repo.root, "rev-parse", "HEAD");
+  git(repo.root, "branch", "other", c2);
+  const v = addCheckout(repo, "v");
+  const snap0 = await snapshot(v);
+  git(v, "switch", "-q", "other");
+  const before = headsOf(repo);
+  const err = await restore(v, repo.c1, snap0.gitFingerprint).then(() => null, (e: unknown) => e);
+  assert.ok(err instanceof UnsafeGitError, String(err));
+  assert.match(err.message, /^UNSAFE_GIT/);
+  assert.equal(git(repo.root, "rev-parse", "other"), c2, "other ref가 제출 sha로 되감겼다");
+  assert.equal(headsOf(repo), before);
+});
+
+test("GS-4c 검증자가 통합 브랜치를 --ignore-other-worktrees로 checkout해도 restore는 거부하고 main·root status를 건드리지 않는다", async () => {
+  const repo = newRepo();
+  writeFileSync(join(repo.root, "a.txt"), "c2\n");
+  git(repo.root, "commit", "-q", "-am", "c2");
+  const c2 = git(repo.root, "rev-parse", "HEAD");
+  const v = addCheckout(repo, "v", repo.c1);
+  const snap0 = await snapshot(v);
+  git(v, "checkout", "-q", "--ignore-other-worktrees", "main");
+  const before = headsOf(repo);
+  await assert.rejects(restore(v, repo.c1, snap0.gitFingerprint), UnsafeGitError);
+  assert.equal(git(repo.root, "rev-parse", "main"), c2, "통합 브랜치 main이 되감겼다");
+  assert.equal(headsOf(repo), before);
+  assert.equal(git(repo.root, "status", "--porcelain=v1"), "", "root status가 더러워졌다");
 });
 
 test("GS-5 checkout 설정·hook이 바뀐 뒤 restore는 복원하지 않고 UNSAFE_GIT", async () => {
@@ -481,6 +525,63 @@ test("GS-11 checkout 정리: 추적되지 않은 파일은 clean 뒤 removed, �
   const v3 = addCheckout(repo, "v three", git(repo.root, "rev-parse", "HEAD"));
   writeFileSync(join(v3, "x.log"), "ignored");
   t.diagnostic(`git worktree remove with only an ignored file: ${await removeCheckout(repo.root, v3)}`);
+});
+
+test("GS-11b removeCheckout은 등록된 연결 worktree가 아니면 아무것도 지우지 않고 kept", async () => {
+  const repo = newRepo();
+  writeFileSync(join(repo.root, "root-untracked.txt"), "keep");
+  writeFileSync(join(repo.root, "dir", "sub-untracked.txt"), "keep");
+  // root 자신, root의 하위 폴더
+  assert.equal(await removeCheckout(repo.root, repo.root), "kept");
+  assert.equal(await removeCheckout(repo.root, join(repo.root, "dir")), "kept");
+  assert.ok(existsSync(join(repo.root, "root-untracked.txt")), "root의 untracked 파일이 지워졌다");
+  assert.ok(existsSync(join(repo.root, "dir", "sub-untracked.txt")), "root 하위 폴더의 untracked 파일이 지워졌다");
+  // 다른 저장소(common dir이 다름)와 그 연결 worktree
+  const other = newRepo();
+  writeFileSync(join(other.root, "o.txt"), "keep");
+  const ow = addCheckout(other, "ow");
+  writeFileSync(join(ow, "o.txt"), "keep");
+  assert.equal(await removeCheckout(repo.root, other.root), "kept");
+  assert.equal(await removeCheckout(repo.root, ow), "kept");
+  assert.ok(existsSync(join(other.root, "o.txt")) && existsSync(join(ow, "o.txt")));
+  // git 저장소가 아닌 폴더
+  const plain = join(repo.base, "plain dir");
+  mkdirSync(plain);
+  writeFileSync(join(plain, "p.txt"), "keep");
+  assert.equal(await removeCheckout(repo.root, plain), "kept");
+  assert.ok(existsSync(join(plain, "p.txt")));
+  // 연결 worktree 안의 하위 폴더(자기 toplevel이 아님)
+  const v = addCheckout(repo, "v");
+  writeFileSync(join(v, "dir", "v-untracked.txt"), "keep");
+  assert.equal(await removeCheckout(repo.root, join(v, "dir")), "kept");
+  assert.ok(existsSync(join(v, "dir", "v-untracked.txt")));
+  // 같은 common dir이지만 worktree 목록에서 빠진(prune된) 폴더
+  const pruned = addCheckout(repo, "pruned");
+  writeFileSync(join(pruned, "x.txt"), "keep");
+  const admin = git(pruned, "rev-parse", "--path-format=absolute", "--git-dir");
+  rmSync(admin, { recursive: true, force: true });
+  assert.equal(await removeCheckout(repo.root, pruned), "kept");
+  assert.ok(existsSync(join(pruned, "x.txt")));
+  // 정상 대상은 여전히 removed
+  assert.equal(await removeCheckout(repo.root, v), "removed");
+  assert.ok(!existsSync(v));
+});
+
+test("GS-11c junction 경로로 준 checkout은 등록된 실제 경로를 지우고, checkout 안의 junction 너머 파일은 남긴다", async () => {
+  const repo = newRepo();
+  const outside = join(repo.base, "바깥 폴더");
+  mkdirSync(outside);
+  writeFileSync(join(outside, "keep.txt"), "keep");
+  const v = addCheckout(repo, "v");
+  mkdirSync(join(v, "dirj"));
+  fsx.symlinkSync(outside, join(v, "dirj", "lnk"), "junction");
+  writeFileSync(join(v, "junk.txt"), "j");
+  const link = join(repo.base, "v 링크");
+  fsx.symlinkSync(v, link, "junction");
+  const result = await removeCheckout(repo.root, link);
+  assert.ok(existsSync(join(outside, "keep.txt")), "junction 너머 파일이 지워졌다");
+  assert.equal(result, "removed");
+  assert.ok(!existsSync(v));
 });
 
 test("GS-W1 드라이브 문자 대소문자가 달라도 지문이 같다", async (t) => {

@@ -305,17 +305,21 @@ class TierTests(RunnerCase):
 
 
 class RealConfigTests(unittest.TestCase):
-    def test_m1_suites_file(self):
-        # Replaces the M0 check (python-unittest only): the fast tier is still exactly python-unittest,
-        # and stage M1 adds the full-tier legacy, core and mod suites.
+    def test_m2_suites_file(self):
+        # Replaces the M1 check: stage M2 adds the fast-tier paseo-node-test (D-41); python-unittest and
+        # the full-tier legacy, core and mod suites stay as they were at M1.
         cfg = run_all.load_suites(HERE / "suites.json")
-        self.assertEqual(cfg["stage"], "M1")
+        self.assertEqual(cfg["stage"], "M2")
         fast = run_all.selected_suites(cfg, "fast")
-        self.assertEqual([s["name"] for s in fast], ["python-unittest"])
+        self.assertEqual([s["name"] for s in fast], ["python-unittest", "paseo-node-test"])
         self.assertEqual(fast[0]["command"][:4], ["{python}", "-m", "unittest", "discover"])
         self.assertTrue(fast[0].get("count_pattern"))
+        self.assertEqual(fast[1]["command"], ["node", "integrations/paseo/test/run.ts", "{python}"])
+        self.assertEqual(fast[1].get("required_from"), "M2")
+        self.assertTrue(fast[1].get("count_pattern"))
+        self.assertTrue((HERE.parent / fast[1]["command"][1]).is_file())
         full = {s["name"]: s for s in run_all.selected_suites(cfg, "full")}
-        self.assertEqual(sorted(full), ["core", "legacy", "mod", "python-unittest"])
+        self.assertEqual(sorted(full), ["core", "legacy", "mod", "paseo-node-test", "python-unittest"])
         for name in ("legacy", "core", "mod"):
             with self.subTest(suite=name):
                 self.assertEqual(full[name].get("tier"), "full")

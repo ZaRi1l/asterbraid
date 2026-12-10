@@ -1,12 +1,36 @@
 {
-    "_comment": "Development test suites run by tests/run_all.py. Raise 'stage' as milestones land; a suite whose required_from stage is reached must exist and pass (missing tools -> BLOCKED).",
-    "stage": "M0",
+    "_comment": "Development test suites run by tests/run_all.py. Raise 'stage' as milestones land; a suite whose required_from stage is reached must exist and pass (missing tools -> BLOCKED). tier fast (default) runs in every verify; tier full only with --tier full / ASTERBRAID_TEST_TIER=full (Core merges, stage gate). _measured is information only (the runner does not read it).",
+    "stage": "M1",
     "stage_order": ["M0", "M1", "M2", "M3", "M4", "M5"],
+    "_measured": {"full_s": null, "python": null, "at": null, "verify_timeout_s": 3780},
     "suites": [
         {
             "name": "python-unittest",
             "command": ["{python}", "-m", "unittest", "discover", "-s", "tests", "-p", "test*.py"],
             "count_pattern": "^Ran (\\d+) tests? in "
+        },
+        {
+            "name": "legacy",
+            "tier": "full",
+            "required_from": "M1",
+            "command": ["{python}", "tests/legacy_mirror.py", "--set", "legacy", "--expect", "218"],
+            "requires": ["tests/legacy/tests/helpers.py"],
+            "count_pattern": "^Ran (\\d+) tests? in "
+        },
+        {
+            "name": "core",
+            "tier": "full",
+            "required_from": "M1",
+            "command": ["{python}", "tests/legacy_mirror.py", "--set", "core"],
+            "requires": ["tests/core"],
+            "count_pattern": "^Ran (\\d+) tests? in "
+        },
+        {
+            "name": "mod",
+            "tier": "full",
+            "required_from": "M1",
+            "command": ["{python}", "tests/mod_suite.py"],
+            "count_pattern": "Ran (\\d+) tests across"
         }
     ]
 }

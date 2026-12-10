@@ -66,6 +66,19 @@ def main() -> int:
         print(f"[finalize] BLOCKED: {e}")
         return 2
 
+    if execute_apply:  # M1-PUB P-5: 호출자 확인이 켜져 있으면 실제 반영은 사용자 확인으로만 한다(잠금 밖에서 기다린다)
+        with S.store(root, write=False) as st0:  # 읽기 거부(엔진 등)는 원본처럼 아래 읽기와 같은 방식으로 드러난다
+            enforced = S.enforced(st0)
+        if enforced:
+            summary = "".join(" " if ord(c) < 32 or ord(c) == 127 else c
+                              for c in "finalize " + " ".join(sys.argv[1:]))[:300]
+            try:
+                proof = S.obtain_user_proof(root, summary)
+            except S.Refused as e:
+                print(f"[finalize] BLOCKED: {e}")
+                return 2
+            print(f"[finalize] 사용자 확인됨({proof})")
+
     lock = S.FileLock(S.state_dir(root) / "integrate.lock", timeout=0, stale=cfg.get("integration_lock_stale_s", 7200))
     try:
         S.state_dir(root).mkdir(parents=True, exist_ok=True)

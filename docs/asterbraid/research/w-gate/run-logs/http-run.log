@@ -1,0 +1,67 @@
+python 3.13.14 | playwright-cli n/a here | server integrations\web\server.py
+git 51a95f8 branch integration
+임시 저장소 준비 완료(경로에 공백·한글, 개발 저장소 밖)
+PASS 서버 빈 포트·loopback — port=62538 mode=test by=web-test
+PASS 정적 화면 쿠키 없이 로드
+PASS N 토큰 없음: /login — status=403
+PASS N 틀린 토큰: /login?t=wrong — status=403
+PASS N 쿠키 없음: /api/view — status=401 code=auth
+PASS N 틀린 쿠키: /api/view — status=401
+PASS N 토큰·쿠키 없이 변경 POST — status=401 code=auth
+PASS 로그인 쿠키 속성(HttpOnly, SameSite=Strict, 만료 없음) — ab_web_62538
+PASS N 일회용 주소 재사용 거부 — status=403
+PASS 세션: test 모드, by web-test — mode=test by=web-test
+PASS N 비loopback Host 'evil.example:62538': /api/view — status=403 code=host
+PASS N 비loopback Host '127.0.0.1:62539': /api/view — status=403 code=host
+PASS N 비loopback Host 'evil.example': /api/view — status=403 code=host
+PASS N 비loopback Host None: /api/view — status=403 code=host
+PASS N 비loopback Host: 정적 / — status=403
+PASS N 비loopback Host: 변경 POST — status=403
+PASS localhost Host는 허용(대조) — status=200
+PASS N CSRF 없음 — status=403 code=csrf
+PASS N CSRF 틀림 — status=403 code=csrf
+PASS N 잘못된 Origin None — status=403 code=origin
+PASS N 잘못된 Origin 'http://evil.example' — status=403 code=origin
+PASS N 잘못된 Origin 'null' — status=403 code=origin
+PASS N 잘못된 Origin 'http://127.0.0.1:62539' — status=403 code=origin
+PASS N CORS preflight 거부(405, Access-Control 헤더 없음) — status=405
+PASS N 본문 거부: by 키 — status=400 code=invalid
+PASS N 본문 거부: sha 키 — status=400 code=invalid
+PASS N 본문 거부: text/plain — status=415 code=content_type
+PASS N 최신이 아닌 미리보기 승인(T-STALE v1, 최신 v2) — status=409 message=v1이 아니라 v2이 최신이다. v2을 보고 다시 판단한다
+PASS N 없는 버전 승인(T-STALE v9) — message=T-STALE v9이 없다. 있는 버전: v1, v2
+PASS negative 전체 뒤 Core state.json 해시 불변 — sha256 앞 12자 c329760fb395
+PASS 미리보기 대시보드 CSP sandbox, 쿠키 없이 열림 — csp=sandbox allow-scripts
+PASS N 틀린 미리보기 키 404 — status=404
+PASS 행동 승인(T-APR v1, 최신) — status=200
+PASS 행동 결정 답(D1→B) — status=200
+PASS 행동 결정 의견(D2) — status=200
+PASS 행동 수정 요청(T-REV v1) — status=200
+PASS Core 기록 by: approval.by == web-test — approval.by=web-test
+PASS Core 기록 by: decision.by == web-test — by=web-test choice=B
+PASS Core 기록 by: comment.by == web-test, 결정은 열린 채 — by=web-test state=OPEN
+PASS Core 기록 by: feedback.by == web-test — by=web-test
+PASS N 이미 승인된 것 다시 승인 거부 — status=409 message=T-APR는 승인 대기가 아니다(READY)
+PASS 활동 탭에 결정 기록(web-test) 표시
+PASS shutdown 엔드포인트: 응답 200 뒤 exit 0 — status=200 exit=0
+PASS shutdown 뒤 종료 줄 — [web] 자동 종료: 2m00s 뒤 또는 2m00s 동안 요청이 없을 때. 끄려면 Ctrl+C; [web] 종료: 화면에서 끔
+PASS shutdown 뒤 포트 닫힘
+PASS 비TTY(stdin 파이프) 서버는 read-only — mode=read-only reason=대화형 터미널에서 띄운 서버가 아니다 (Windows Git Bash면 Windows Terminal이나 PowerShell에서 띄운다)
+PASS N 비TTY 변경 시도 approve — status=403 code=read_only
+PASS N 비TTY 변경 시도 pause — status=403 code=read_only
+PASS N 비TTY 변경 시도 decide-answer — status=403 code=read_only
+PASS 비TTY 변경 시도 뒤 state.json 해시 불변
+PASS 비TTY에서 읽기(view)는 됨
+PASS 읽기 전용도 shutdown 가능
+PASS --max-seconds 5: 스스로 종료 exit 0 — exit=0 5.6s
+PASS --max-seconds 종료 줄 — [web] 자동 종료: 5s 뒤 또는 30m00s 동안 요청이 없을 때. 끄려면 Ctrl+C; [web] 종료: 최대 실행 시간
+PASS 옵션 거부 --port 80 — exit=2
+PASS 옵션 거부 --read-only+--test-mode — exit=2
+PASS 옵션 거부 --max-seconds 0 — exit=2
+PASS 제품 Core: 비TTY에서 user-session open 거부(exit 2) — exit=2 stderr=[sched] 거부: 사용자 확인이 필요하다(sched user-session open --minutes 1). 이 명령은 사용자만 한다: 대화형 터미널에서 직접 실행하거나(확인 코드 입력) 웹 관제의 사용자 세션으
+PASS 제품 Core: owner status가 legacy-claude를 돌려줌(화면 에이전트 탭 표시의 원천) — exit=0 kind=legacy-claude
+PASS --test-mode는 임시 폴더 밖 저장소에서 시작 거부 — exit=2 [web] 시작 거부: 테스트 모드는 시스템 임시 폴더 안의 저장소에서만 켠다
+PASS 남은 서버 프로세스 없음, 남은 열린 포트 없음 — left=[] open=[]
+PASS 임시 저장소 삭제됨
+INFO 개발 저장소 state mtime: 변경 없음
+합계 PASS 62 / FAIL 0

@@ -21,6 +21,8 @@ Core 중심 Runtime 및 다중 UI 병행 승인: [ADR-0007](adr/0007-core-center
 
 모듈 설치 및 프로젝트 관리 승인: [ADR-0008](adr/0008-modular-installation-and-project-management.md).
 
+Paseo 우선 혼합 공급자 MVP: [ADR-0009](adr/0009-paseo-first-mvp.md) (사용자 우선순위 기록, 세부 범위 승인 대기).
+
 ## 진행 순서
 - Phase 0: [AsterBraid 조사](phase-0-asterbraid.md)
 - Phase 1: [Paseo 조사](phase-1-paseo.md)

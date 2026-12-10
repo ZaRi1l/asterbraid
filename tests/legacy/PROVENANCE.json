@@ -1,0 +1,37 @@
+{
+    "schemaVersion": 1,
+    "source": {"repo": "harness-templates", "commit": "eb5532f144d9846573f9a095877ea028d880ca11"},
+    "expected_tests": 218,
+    "count_command": "python -c \"import sys, unittest; sys.path.insert(0, 'tests'); print(sum(unittest.TestLoader().loadTestsFromName(n).countTestCases() for n in ['test_asterbraid', 'test_autonomous', 'test_finalize', 'test_task_paths', 'test_verify']))\"  # run at the root of a harness-templates checkout of eb5532f; prints 218 (asterbraid 135, autonomous 22, finalize 10, task_paths 20, verify 31)",
+    "entries": [
+        {"dest": "tests/legacy/tests/helpers.py", "src": "tests/helpers.py", "blob": "ddde102594b3902f9f4a5b144bf1b9a800097d90"},
+        {"dest": "tests/legacy/tests/test_asterbraid.py", "src": "tests/test_asterbraid.py", "blob": "d84e6699a2be083ce64f4ea298f17e6e63a7a37b"},
+        {"dest": "tests/legacy/tests/test_autonomous.py", "src": "tests/test_autonomous.py", "blob": "1f8c503e10cf109e065c4b0dcb1a340bc007af9f"},
+        {"dest": "tests/legacy/tests/test_finalize.py", "src": "tests/test_finalize.py", "blob": "dc9276b5cc31567f5e66ee9eec87c09c39588a55"},
+        {"dest": "tests/legacy/tests/test_task_paths.py", "src": "tests/test_task_paths.py", "blob": "8f416f36f42d35a729a108085a22a5023edea672"},
+        {"dest": "tests/legacy/tests/test_verify.py", "src": "tests/test_verify.py", "blob": "04ab5259beda5f5b2297fc693f043fee762420ba"}
+    ],
+    "trees": [
+        {"dest": "asterbraid", "src": "asterbraid", "tree": "2dc86f6281462e48bfb561798b3ef1d4b4855f4e", "at_import_only": true},
+        {"dest": "tests/legacy/fixtures/autonomous-parallel-dev/.claude", "src": "autonomous-parallel-dev/.claude", "tree": "67680beab297827a1be8c59ef6e64fb87c7f5923"},
+        {"dest": "tests/legacy/fixtures/verified-parallel-dev/.claude", "src": "verified-parallel-dev/.claude", "tree": "aa724b923f63afc7b563c666577a848ee191bc13"}
+    ],
+    "excluded": [
+        {"src": "tests/test_templates.py", "reason": "타 템플릿 전용(D-8)"},
+        {"src": "tests/test_integrate.py", "reason": "타 템플릿 전용(D-8)"},
+        {"src": "tests/test_task_gate.py", "reason": "타 템플릿 전용(D-8)"},
+        {"src": "continuous-parallel-dev", "reason": "제품과 무관한 다른 템플릿(D-8)"},
+        {"src": "solo-guarded-dev", "reason": "제품과 무관한 다른 템플릿(D-8)"},
+        {"src": "team-hybrid-dev", "reason": "제품과 무관한 다른 템플릿(D-8)"},
+        {"src": "team-shared-dev", "reason": "제품과 무관한 다른 템플릿(D-8)"},
+        {"src": "autonomous-parallel-dev (.claude 밖: CLAUDE.md, DESIGN.md, README.md)", "reason": "fixture는 .claude만 필요(D-8)"},
+        {"src": "verified-parallel-dev (.claude 밖: CLAUDE.md, README.md)", "reason": "fixture는 .claude만 필요(D-8)"},
+        {"src": "README.md", "reason": "원본 저장소 소개 문서, 이 저장소 범위 밖"},
+        {"src": ".gitignore", "reason": "원본 저장소 설정, 이 저장소 범위 밖"},
+        {"src": ".github/workflows/test.yml", "reason": "이 저장소는 push·CI가 없다"}
+    ],
+    "licenses": [
+        {"dest": "LICENSE", "src": "LICENSE", "blob": "e717a73269870394de751d9a762bb8d269072c08", "decision": "D-18 A"}
+    ],
+    "expected_changes": []
+}

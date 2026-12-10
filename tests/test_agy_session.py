@@ -38,7 +38,8 @@ INSTALLED = tuple(".agents/agents/{}.md".format(r) for r in ROLES) + (
 REAL_COPIES = {".agents/asterbraid/session.py": AGY_SRC / "session.py",
                ".agents/asterbraid/worktree.py": AGY_SRC / "worktree.py",
                ".agents/asterbraid/capabilities.py": REPO / "integrations" / "capabilities.py",
-               ".agents/asterbraid/capabilities.json": REPO / "integrations" / "capabilities.json"}
+               ".agents/asterbraid/capabilities.json": REPO / "integrations" / "capabilities.json",
+               ".agents/asterbraid/ab.py": AGY_SRC / "hooks" / "ab.py"}
 SOURCES = tuple(".claude/agents/{}.md".format(r) for r in ROLES) + (".claude/asterbraid.md",)
 TOKEN = "MgrTok-" + "q" * 30
 SECRETS = ("UserSess-secret-1234567890", "VerTok-secret-0987654321", "OldMgrTok-secret-1111")
@@ -109,6 +110,8 @@ class Project:
             self.scenario(owner="legacy-claude")
         git(self.root, "add", "-A")
         git(self.root, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "init")
+        if real_core:
+            self.core("init")
         self.agy_dir = self.root / ".agents" / "asterbraid"
         self.install()
         (self.root / ".asterbraid-tmp" / "_agy").mkdir(parents=True)
@@ -150,6 +153,30 @@ class Project:
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
         return mod
+
+    # --- real Core ---
+    def core(self, *args, env=None):
+        """Real sched.py, outside the launcher. Returns the CompletedProcess (stdin closed: no TTY)."""
+        return subprocess.run([sys.executable, str(self.root / ".claude" / "hooks" / "sched.py")] + list(args),
+                              cwd=str(self.root), capture_output=True, timeout=120, stdin=subprocess.DEVNULL,
+                              env=clean_env() if env is None else env)
+
+    def state_path(self) -> Path:
+        return self.root / ".git" / "claude-auto" / "state.json"
+
+    def grant_session(self) -> str:
+        """An active user session written into state.json (M1-CORE-DESIGN §5.2 user_sessions schema)."""
+        from datetime import datetime, timedelta
+        import secrets
+        st = json.loads(self.state_path().read_text(encoding="utf-8"))
+        secret = secrets.token_urlsafe(32)
+        at = datetime.now().astimezone()
+        st.setdefault("user_sessions", []).append({
+            "id": secrets.token_hex(4), "sha256": hashlib.sha256(secret.encode("utf-8")).hexdigest(),
+            "created": at.isoformat(timespec="seconds"),
+            "expires": (at + timedelta(minutes=60)).isoformat(timespec="seconds"), "closed": None, "proof": "tty"})
+        self.state_path().write_text(json.dumps(st, ensure_ascii=False, indent=1), encoding="utf-8")
+        return secret
 
     # --- stub Core ---
     def scenario(self, owner="legacy-claude", epoch=0, acquire=None, acquire_rc=0, token_rc=0, tasks=None,
@@ -600,6 +627,90 @@ class SessionSubprocessTest(unittest.TestCase):
         found = shutil.which("agy", path=env["PATH"])
         self.assertIsNotNone(found)
         self.assertEqual(os.path.normcase(str(Path(found).parent)), os.path.normcase(str(p.fakebin)))
+
+
+class SessionRealCoreTest(unittest.TestCase):
+    """SS-5: the real M1-OWN Core (copied from asterbraid/.claude/hooks) in a temp repository, no agy hooks."""
+
+    def ab(self, p, env, *args):
+        return subprocess.run([sys.executable, str(p.agy_dir / "ab.py")] + list(args), cwd=str(p.root), env=env,
+                              capture_output=True, timeout=120, stdin=subprocess.DEVNULL)
+
+    def owner(self, p):
+        r = p.core("owner", "status")
+        self.assertEqual(r.returncode, 0, r.stderr.decode("utf-8", "replace"))
+        return json.loads(r.stdout.decode("utf-8"))
+
+    def test_agy_session_real_core_owner(self):
+        p = Project(self, real_core=True)
+        self.assertEqual(self.owner(p)["kind"], "legacy-claude")
+        secret = p.grant_session()
+        environ = clean_env(ASTERBRAID_USER_SESSION=secret)
+        # dry-run against the real Core: plan only, state.json bytes unchanged
+        before = p.state_path().read_bytes()
+        rc, out, err, calls = p.run(["--dry-run"], environ=environ)
+        self.assertEqual((rc, calls), (0, []), err)
+        self.assertEqual(json.loads(out)["would"], "acquire")
+        self.assertEqual(p.state_path().read_bytes(), before)
+        # start: acquire through the user session, agy env carries the fence and the token
+        rc, out, err, calls = p.run([], environ=environ)
+        self.assertEqual(rc, 0, err)
+        env = calls[0]["env"]
+        self.assertEqual(env["ASTERBRAID_OWNER"], "native-agy:1")
+        token = env["ASTERBRAID_MANAGER_TOKEN"]
+        self.assertTrue(token)
+        self.assertNotIn("ASTERBRAID_USER_SESSION", {k.upper() for k in env})
+        state_text = p.state_path().read_text(encoding="utf-8")
+        for value in (token, secret):
+            self.assertNotIn(value, out + err)
+            self.assertNotIn(value, state_text)
+            self.assertNotIn(value.encode("utf-8"), p.tree_bytes(".asterbraid-tmp", ".agents"))
+        st = self.owner(p)
+        self.assertEqual((st["kind"], st["epoch"], st["fence"], st["manager_token"]),
+                         ("native-agy", 1, "native-agy:1", True))
+        # with the agy env, ab.py reaches Core and the A command passes the fence
+        r = self.ab(p, env, "sched", "add", "--id", "A1", "--title", "t", "--criteria", "c", "--paths", "src")
+        self.assertEqual(r.returncode, 0, r.stderr.decode("utf-8", "replace"))
+        # without it: ab.py refuses (AB-O) before Core, and Core itself refuses (E-OWN-1)
+        r = self.ab(p, clean_env(), "sched", "add", "--id", "A2", "--title", "t", "--criteria", "c", "--paths", "x")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("ab-agy로 시작한 세션이 아니다", r.stderr.decode("utf-8"))
+        r = p.core("add", "--id", "A3", "--title", "t", "--criteria", "c", "--paths", "y")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("실행 소유자가", r.stderr.decode("utf-8"))
+        r = p.core("add", "--id", "A4", "--title", "t", "--criteria", "c", "--paths", "z",
+                   env=clean_env(ASTERBRAID_OWNER="native-agy:0"))
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("실행 소유자가", r.stderr.decode("utf-8"))
+        ids = {t["id"] for t in json.loads(p.core("status", "--json").stdout.decode("utf-8"))["tasks"]}
+        self.assertEqual(ids, {"A1"})
+        # a second ab-agy while native-agy owns: owner token, same fence, new token (old one void)
+        rc, _, err, calls = p.run([], environ=environ)
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(calls[0]["env"]["ASTERBRAID_OWNER"], "native-agy:1")
+        self.assertNotEqual(calls[0]["env"]["ASTERBRAID_MANAGER_TOKEN"], token)
+        # release back to legacy-claude (epoch 2), then release again is a no-op
+        rc, out, err, calls = p.run(["release"], environ=environ)
+        self.assertEqual((rc, calls), (0, []), err)
+        self.assertEqual(json.loads(out)["released"], "native-agy")
+        st = self.owner(p)
+        self.assertEqual((st["kind"], st["epoch"], st["fence"], st["manager_token"]), ("legacy-claude", 2, None, False))
+        rc, out, err, _ = p.run(["release"], environ=environ)
+        self.assertEqual((rc, json.loads(out)), (0, {"kind": "legacy-claude", "released": None}), err)
+        # with the old fence nothing writes any more
+        r = self.ab(p, env, "sched", "add", "--id", "A5", "--title", "t", "--criteria", "c", "--paths", "w")
+        self.assertEqual(r.returncode, 2)
+
+    def test_agy_session_real_core_refuses_without_proof(self):
+        # a user session Core does not know (Core never falls back to a TTY prompt then): Core refuses
+        # acquire, agy is not started, owner stays legacy
+        p = Project(self, real_core=True)
+        before = p.state_path().read_bytes()
+        rc, out, err, calls = p.run([], environ=clean_env(ASTERBRAID_USER_SESSION="not-a-session-secret"))
+        self.assertEqual((rc, calls), (2, []))
+        self.assertIn("소유권 처리가 거부됐다", err)
+        self.assertEqual(self.owner(p)["kind"], "legacy-claude")
+        self.assertEqual(p.state_path().read_bytes(), before)
 
 
 class SessionStaticTest(unittest.TestCase):

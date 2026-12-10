@@ -10,7 +10,11 @@ from __future__ import annotations
 import copy
 import importlib.util
 import json
+import os
+import re
 import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -100,7 +104,8 @@ class CapabilitiesLoadTest(TableFiles):
     def test_capabilities_load_repo_table(self):
         rows = caps.load()
         self.assertEqual(caps.DEFAULT_PATH, CAP_JSON)
-        self.assertEqual(len(rows), len(EXPECTED))
+        self.assertEqual(len([r for r in rows if r["mode"] in ("legacy-claude", "native-agy")]), len(EXPECTED))
+        self.assertTrue(all(r["mode"] in caps.MODES for r in rows))
 
     def test_capabilities_load_missing_or_extra_keys(self):
         for key in caps.ROW_KEYS:
@@ -239,7 +244,9 @@ class CapabilitiesRepoTableTest(unittest.TestCase):
         self.assertFalse(raw.startswith(b"\xef\xbb\xbf"))
 
     def test_capabilities_native_agy_rows(self):
-        self.assertEqual(set(self.by_key), set(EXPECTED))
+        # rows of the modes this table started with; other modes (paseo) are added by their own tracks
+        mine = {k for k in self.by_key if k[0] in ("legacy-claude", "native-agy")}
+        self.assertEqual(mine, set(EXPECTED))
         native = [r for r in self.rows if r["mode"] == "native-agy"]
         self.assertEqual(len(native), 18)
         for key, (value, evidence) in EXPECTED.items():
@@ -264,6 +271,26 @@ class CapabilitiesRepoTableTest(unittest.TestCase):
         data = json.loads(CAP_JSON.read_text(encoding="utf-8"))
         self.assertEqual(data["rows"], self.rows)
         self.assertEqual(copy.deepcopy(self.rows), caps.load(CAP_JSON))
+
+    def test_capabilities_matches_model_config(self):
+        row = caps.lookup(self.rows, "legacy-claude", "claude-code", "*", "per-role-effort")
+        hooks = REPO / "asterbraid" / ".claude" / "hooks"
+        tmp = tempfile.mkdtemp(prefix="cap model_config ")
+        self.addCleanup(shutil.rmtree, tmp, True)
+        code = ("import sys; sys.path.insert(0, sys.argv[1]); sys.dont_write_bytecode = True; "
+                "import model_config; print(model_config.CLAUDE_EFFORT_SUPPORT)")
+        env = {k: v for k, v in os.environ.items() if not k.upper().startswith("ASTERBRAID_")}
+        env["PYTHONDONTWRITEBYTECODE"] = "1"
+        p = subprocess.run([sys.executable, "-c", code, str(hooks)], cwd=tmp, capture_output=True, timeout=60,
+                           env=env)
+        self.assertEqual(p.returncode, 0, p.stderr.decode("utf-8", "replace"))
+        python_value = p.stdout.decode("utf-8").strip()
+        ts = (hooks.parent / "skills" / "asterbraid-dashboard" / "hooks" / "model-policy.ts").read_text(encoding="utf-8")
+        m = re.search(r"CLAUDE_EFFORT_SUPPORT\s*:\s*Support\s*=\s*'([a-z]+)'", ts)
+        self.assertIsNotNone(m, "model-policy.ts CLAUDE_EFFORT_SUPPORT")
+        self.assertEqual(row["value"], python_value)
+        self.assertEqual(row["value"], m.group(1))
+        self.assertIn(python_value, caps.VALUES)
 
 
 if __name__ == "__main__":

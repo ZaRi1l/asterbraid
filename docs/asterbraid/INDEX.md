@@ -4,11 +4,13 @@
 | 항목 | 상태 | 담당 | 비고 |
 |---|---|---|---|
 | V0.1 (M1 → N agy 단독판 → W 웹 관제 → M2~M5 Paseo) | 진행 중 | manager | [계획](design/2026-12-10-1547-M0-PLAN.md), [ADR-0010](../adr/0010-agy-native-first.md) |
-| M1 남은 것: OWN(구현 중) → PUB·EVID → M1-CLOSE | 진행 중 | manager | 통합 완료: IMPORT·EFFORT·HARNESS |
-| N 남은 것: CAPS(OWN 대기) → N-CLOSE | 진행 중 | manager | 통합 완료: HOOKS·OVERLAY |
-| W 남은 것: W-CLOSE(게이트·사용자 문서) | 대기 | manager | 통합 완료: SERVER·UI |
-| M2 Paseo(Claude-only): SCAFFOLD(구현 중) → RUNNER·GITSAFE·TOOLS·DISPATCH·ATTACH → LIVE, M4-SAFETY | 진행 중 | manager | [M2 설계](design/2026-12-10-1714-M2-DESIGN.md), Codex 제외 근거 [M3-CXPERM](research/2026-12-10-1714-M3-CXPERM.md) |
-| D-40 verify timeout_s 240→900 | 사용자 답 대기 | 사용자 | `.claude/` 수정이라 위임 밖 |
+| M1 남은 것: M1-CLOSE(게이트: full·py3.8·Claude smoke·AB 추적) | 진행 중 | manager | 통합 완료: IMPORT·EFFORT·HARNESS·OWN·PUB·EVID |
+| N agy 단독판 | 코드·게이트 완료, live 전부 BLOCKED(계정) | 사용자 | 통합 완료: HOOKS·OVERLAY·CAPS·AGYFIX, [N-CLOSE](research/n-gate/2026-12-11-0351-N-CLOSE.md), [사용자 문서](../user/agy-standalone.md) |
+| W 웹 관제 | 게이트 완료, TTY 확인 2건 BLOCKED(USER) | 사용자 | [W-CLOSE](research/w-gate/2026-12-11-0258-W-CLOSE.md), [사용자 문서](../user/web-dashboard.md) |
+| M2 Paseo(Claude-only): DISPATCH(4차 구현) → LIVE(사용자), M4-SAFETY, M5, V01-GATE | 진행 중 | manager | 통합 완료: SCAFFOLD·RUNNER·GITSAFE·TOOLS2·ATTACH. [M2 설계](design/2026-12-10-1714-M2-DESIGN.md) + [개정 2](design/2026-12-10-2313-M2-DESIGN-REV2.md), D-49(EVID 먼저) |
+| M2-DESIGN2 작업이 READY에 멈춤 | 사용자 확인 | 사용자 | 문서는 커밋됨(212c397). 앞선 `done --notes`에 파일 아닌 문자열을 넣어 `done --close`가 거부됨(우회 안 함) |
+| D-40 verify timeout_s 240→900 | 사용자 답 대기 | 사용자 | `.claude/` 수정이라 위임 밖. 그동안 통합은 VERIFY_TIMEOUT=900 재검증으로 진행 |
+| V0.2 결정 U2-1~U2-9 | 사용자 답 대기 | 사용자 | [V02-PLAN](research/v02-plan/2026-12-11-0542-V02-PLAN.md) §4 |
 | Q2 추가 devDependency, M2-LIVE 예산 원장 `budget init`(TTY) | 사용자 답 대기 | 사용자 | M2 설계 |
 | `D:\abpoc-m3\abpoc-a66126d2` 잔여 fixture 삭제 | 사용자 | 사용자 | 안전 검사가 삭제 거부 |
 | U-P1~U-P8 (TS 설치, M2 UI 해석, M3 BLOCKED 시 범위, Codex OS 격리, full 재사용·예산, design 슬롯, W 미리보기) | 위임으로 추천안 채택(D-28) | manager | 계획 §13 |
@@ -18,6 +20,10 @@
 ## 문서
 | 파일 | 종류 | 상태 |
 |---|---|---|
+| [research/v02-plan/2026-12-11-0542-V02-PLAN.md](research/v02-plan/2026-12-11-0542-V02-PLAN.md) | V0.2 계획·후속 hardening 23항목 | 현행 |
+| [research/n-gate/2026-12-11-0351-N-CLOSE.md](research/n-gate/2026-12-11-0351-N-CLOSE.md) | V0.1-n 게이트 증거 | 현행 |
+| [research/w-gate/2026-12-11-0258-W-CLOSE.md](research/w-gate/2026-12-11-0258-W-CLOSE.md) | V0.1-w 게이트 증거 | 현행 |
+| [design/2026-12-10-2313-M2-DESIGN-REV2.md](design/2026-12-10-2313-M2-DESIGN-REV2.md) | M2 설계 개정 2.1 | 현행 |
 | [reports/2026-12-10-1610-M0.md](reports/2026-12-10-1610-M0.md) | M0 끝 보고 | 현행 |
 | [design/2026-12-10-1547-M0-PLAN.md](design/2026-12-10-1547-M0-PLAN.md) | V0.1 전체 작업 계획 | 현행 |
 | [research/2026-12-10-1545-AGY-TOS-RISK.md](research/2026-12-10-1545-AGY-TOS-RISK.md) | agy 정지 위험 검토 | 현행 |

@@ -426,12 +426,9 @@ class TestManagerToken(H.CoreCase):
         data = json.loads(cfg.read_text(encoding="utf-8"))
         data["caller_check"] = "on"
         cfg.write_text(json.dumps(data), encoding="utf-8")
-        p = H.run(self, "sched.py", "owner", "status")
-        if p.returncode == 0:
-            self.assertFalse(json.loads(p.stdout.decode("utf-8"))["enforced"])
-            self.c_ok("approve", "UI3")
-        else:
-            self.assertIn("모르는 키", p.stderr.decode("utf-8"))
+        before = H.state_bytes(self)
+        self.assertIn("모르는 키: caller_check", self.c_refused("approve", "UI3"))
+        self.assertUnchanged(before)
         self.assertNotIn("caller_check", H.read_state(self))
 
 

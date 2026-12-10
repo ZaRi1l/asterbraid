@@ -10,7 +10,7 @@ import { createHash } from "node:crypto";
 import { homedir, hostname, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { childEnv, createEngineClient, InvalidArg, safeText, toToolCode } from "../server/engine-client.ts";
-import type { EngineClient, EngineDeps, SpawnFn } from "../server/engine-client.ts";
+import type { DecideRequest, EngineClient, EngineDeps, SpawnFn } from "../server/engine-client.ts";
 import type { CoreCode, CoreResult } from "../shared/contracts.ts";
 
 const PYTHON: string = process.env.ASTERBRAID_TEST_PYTHON ?? "";
@@ -135,6 +135,11 @@ async function withEnv<T>(vars: Record<string, string>, body: () => Promise<T>):
   }
 }
 
+const ADD: DecideRequest & { action: "add" } = {
+  action: "add", id: "D-1", title: "t", question: "q", kind: "ui", tasks: [],
+  options: [{ key: "A", label: "a", pros: "p" }, { key: "B", label: "b", cons: "c" }], hold: "start", askUser: false,
+};
+
 function coreResult(code: CoreCode): CoreResult {
   return { code, exitCode: null, json: null, stdout: "", safeMessage: "", durationMs: 0 };
 }
@@ -164,15 +169,20 @@ test("RU-1 허용 밖 값은 spawn 없이 InvalidArg", () => {
       ["reason 4001자", () => e.fail("T1", "가".repeat(4001))],
       ["scope 201자", () => e.evidence("T1", NAME_V, "PASS", SHA_A, "s".repeat(201), "n", FAKE_VTOKEN)],
       ["evidence 토큰 없음", () => e.evidence("T1", NAME_V, "PASS", SHA_A, "full", "n", "")],
-      ["kind", () => e.decide({ op: "add", id: "D-1", title: "t", question: "q", kind: "bogus" as unknown as "ui", tasks: [], options: ["A: a", "B: b"], pros: ["A: p"], cons: ["B: c"], hold: "start" })],
-      ["hold", () => e.decide({ op: "add", id: "D-1", title: "t", question: "q", kind: "ui", tasks: [], options: ["A: a", "B: b"], pros: ["A: p"], cons: ["B: c"], hold: "now" as unknown as "start" })],
-      ["option 1개", () => e.decide({ op: "add", id: "D-1", title: "t", question: "q", kind: "ui", tasks: [], options: ["A: a"], pros: [], cons: [], hold: "start" })],
-      ["option 7개", () => e.decide({ op: "add", id: "D-1", title: "t", question: "q", kind: "ui", tasks: [], options: ["1: a", "2: a", "3: a", "4: a", "5: a", "6: a", "7: a"], pros: [], cons: [], hold: "start" })],
-      ["tasks ID", () => e.decide({ op: "add", id: "D-1", title: "t", question: "q", kind: "ui", tasks: ["a,b"], options: ["A: a", "B: b"], pros: [], cons: [], hold: "start" })],
-      ["why without recommend", () => e.decide({ op: "add", id: "D-1", title: "t", question: "q", kind: "ui", tasks: [], options: ["A: a", "B: b"], pros: [], cons: [], hold: "start", why: "w" })],
-      ["replaces 토큰 없음", () => e.decide({ op: "add", id: "D-2", title: "t", question: "q", kind: "ui", tasks: [], options: ["A: a", "B: b"], pros: [], cons: [], hold: "start", replaces: "D-1" })],
-      ["answer 토큰 없음", () => e.decide({ op: "answer", id: "D-1", choice: "A", note: "n", managerToken: "" })],
-      ["op", () => e.decide({ op: "drop", id: "D-1" } as unknown as { op: "adopt"; id: string; managerToken: string })],
+      ["kind", () => e.decide({ ...ADD, kind: "bogus" }, null)],
+      ["hold", () => e.decide({ ...ADD, hold: "now" as unknown as "start" }, null)],
+      ["askUser 아님", () => e.decide({ ...ADD, askUser: "yes" as unknown as boolean }, null)],
+      ["option 1개", () => e.decide({ ...ADD, options: [{ key: "A", label: "a", pros: "p" }] }, null)],
+      ["option 7개", () => e.decide({ ...ADD, options: [1, 2, 3, 4, 5, 6, 7].map((n) => ({ key: `K${n}`, label: "a", pros: "p" })) }, null)],
+      ["option key ':'", () => e.decide({ ...ADD, options: [{ key: "A:x", label: "a" }, { key: "B", label: "b" }] }, null)],
+      ["option key 공백", () => e.decide({ ...ADD, options: [{ key: " A", label: "a" }, { key: "B", label: "b" }] }, null)],
+      ["option label 빈 값", () => e.decide({ ...ADD, options: [{ key: "A", label: "" }, { key: "B", label: "b" }] }, null)],
+      ["option pros NUL", () => e.decide({ ...ADD, options: [{ key: "A", label: "a", pros: "p\u0000" }, { key: "B", label: "b" }] }, null)],
+      ["tasks ID", () => e.decide({ ...ADD, tasks: ["a,b"] }, null)],
+      ["why without recommend", () => e.decide({ ...ADD, why: "w" }, null)],
+      ["recommend without why", () => e.decide({ ...ADD, recommend: "A" }, null)],
+      ["answer 토큰 빈 값", () => e.decide({ action: "answer", id: "D-1", choice: "A", note: "n" }, "")],
+      ["action", () => e.decide({ action: "drop", id: "D-1" } as unknown as { action: "adopt"; id: string }, FAKE_MTOKEN)],
       ["wt 밖", () => e.submit("T1", p.tmp)],
       ["wt 깊은 폴더", () => e.sync("T1", join(wt, "sub"))],
       ["wt 상대 경로", () => e.submit("T1", "w1")],
@@ -223,19 +233,22 @@ test("RU-2 '-'로 시작하는 값은 --opt=value 한 요소로 그대로 간다
     const hf = bridgeFile(p, "note.md");
     await e.handoffWrite("T1", hf);
     assert.deepEqual(lastCall(p).argv, ["handoff", "write", "T1", `--file=${hf}`]);
-    await e.decide({ op: "add", id: "D-1", title: "-t", question: "q?", kind: "architecture", tasks: ["T1", "T2"],
-      options: ["A: 하나", "B: 둘"], pros: ["A: 빠르다"], cons: ["B: 느리다"], recommend: "A", why: "-빠름", hold: "merge",
-      askUser: true });
+    await e.decide({ action: "add", id: "D-1", title: "-t", question: "q?", kind: "architecture", tasks: ["T1", "T2"],
+      options: [{ key: "A", label: "하나", pros: "빠르다", cons: "-비싸다" }, { key: "B", label: "-둘", cons: "느리다" }],
+      recommend: "A", why: "-빠름", hold: "merge", askUser: true }, null);
     assert.deepEqual(lastCall(p).argv, ["decide", "add", "--id=D-1", "--title=-t", "--question=q?", "--kind=architecture",
-      "--tasks=T1,T2", "--option=A: 하나", "--option=B: 둘", "--pros=A: 빠르다", "--cons=B: 느리다", "--recommend=A",
-      "--why=-빠름", "--hold=merge", "--ask-user"]);
-    await e.decide({ op: "answer", id: "D-1", choice: "A", note: "-사용자 답", managerToken: FAKE_MTOKEN });
+      "--tasks=T1,T2", "--option=A: 하나", "--option=B: -둘", "--pros=A: 빠르다", "--cons=A: -비싸다", "--cons=B: 느리다",
+      "--recommend=A", "--why=-빠름", "--hold=merge", "--ask-user"]);
+    await e.decide({ ...ADD, replaces: "D-0" }, FAKE_MTOKEN);
+    assert.deepEqual(lastCall(p).argv, ["decide", "add", "--id=D-1", "--title=t", "--question=q", "--kind=ui", "--tasks=",
+      "--option=A: a", "--option=B: b", "--pros=A: p", "--cons=B: c", "--hold=start", "--replaces=D-0"]);
+    await e.decide({ action: "answer", id: "D-1", choice: "A", note: "-사용자 답" }, FAKE_MTOKEN);
     assert.deepEqual(lastCall(p).argv, ["decide", "answer", "D-1", "--choice=A", "--note=-사용자 답", "--by=user"]);
-    await e.decide({ op: "comment", id: "D-1", note: "의견", managerToken: FAKE_MTOKEN });
+    await e.decide({ action: "comment", id: "D-1", note: "의견" }, FAKE_MTOKEN);
     assert.deepEqual(lastCall(p).argv, ["decide", "comment", "D-1", "--note=의견", "--by=user"]);
-    await e.decide({ op: "adopt", id: "D-1", managerToken: FAKE_MTOKEN });
+    await e.decide({ action: "adopt", id: "D-1" }, FAKE_MTOKEN);
     assert.deepEqual(lastCall(p).argv, ["decide", "adopt", "D-1"]);
-    await e.decide({ op: "cancel", id: "D-1", reason: "취소", managerToken: FAKE_MTOKEN });
+    await e.decide({ action: "cancel", id: "D-1", reason: "취소" }, FAKE_MTOKEN);
     assert.deepEqual(lastCall(p).argv, ["decide", "cancel", "D-1", "--reason=취소", "--by=user"]);
     for (const c of calls(p)) assert.ok(!c.argv.some((a) => a.includes(FAKE_MTOKEN)), "manager 토큰이 argv에 있다");
   } finally {
@@ -496,22 +509,24 @@ test("RU-10 토큰은 표의 호출에만: evidence는 t만, decide answer는 m�
       await e.evidence("T1", NAME_V, "PASS", SHA_A, "full", "n", FAKE_VTOKEN);
       assert.deepEqual(tokensOf(lastCall(p)), [FAKE_VTOKEN, undefined]);
 
-      await e.decide({ op: "answer", id: "D-1", choice: "A", note: "n", managerToken: FAKE_MTOKEN });
+      await e.decide({ action: "answer", id: "D-1", choice: "A", note: "n" }, FAKE_MTOKEN);
       assert.deepEqual(tokensOf(lastCall(p)), [undefined, FAKE_MTOKEN]);
-      for (const req of [
-        { op: "comment" as const, id: "D-1", note: "n", managerToken: FAKE_MTOKEN },
-        { op: "adopt" as const, id: "D-1", managerToken: FAKE_MTOKEN },
-        { op: "cancel" as const, id: "D-1", reason: "r", managerToken: FAKE_MTOKEN },
-      ]) {
-        await e.decide(req);
-        assert.deepEqual(tokensOf(lastCall(p)), [undefined, FAKE_MTOKEN], req.op);
+      const needToken: DecideRequest[] = [
+        { action: "comment", id: "D-1", note: "n" },
+        { action: "adopt", id: "D-1" },
+        { action: "cancel", id: "D-1", reason: "r" },
+      ];
+      for (const req of needToken) {
+        await e.decide(req, FAKE_MTOKEN);
+        assert.deepEqual(tokensOf(lastCall(p)), [undefined, FAKE_MTOKEN], req.action);
       }
 
-      const add = { op: "add" as const, id: "D-2", title: "t", question: "q", kind: "ui" as const, tasks: [],
-        options: ["A: a", "B: b"], pros: ["A: p"], cons: ["B: c"], hold: "start" as const, managerToken: FAKE_MTOKEN };
-      await e.decide(add);
+      // replaces 없는 add: 토큰 m을 넘겨도 넣지 않는다(무시)
+      await e.decide({ ...ADD, id: "D-2" }, FAKE_MTOKEN);
       assert.deepEqual(tokensOf(lastCall(p)), [undefined, undefined]);
-      await e.decide({ ...add, id: "D-3", replaces: "D-2" });
+      await e.decide({ ...ADD, id: "D-2" }, null);
+      assert.deepEqual(tokensOf(lastCall(p)), [undefined, undefined]);
+      await e.decide({ ...ADD, id: "D-3", replaces: "D-2" }, FAKE_MTOKEN);
       assert.deepEqual(tokensOf(lastCall(p)), [undefined, FAKE_MTOKEN]);
 
       for (const fn of [() => e.status(), () => e.fail("T1", "r"), () => e.start("T1", "verify", NAME_V)]) {
@@ -680,6 +695,82 @@ test("RU-15 stdin: 가짜 Core에서 isatty False, 읽기 즉시 EOF", async () 
     const c = lastCall(p);
     assert.equal(c.stdin_isatty, false);
     assert.equal(c.stdin, "");
+  } finally {
+    cleanup(p);
+  }
+});
+
+// ---------------------------------------------------------------- RU-16 (REV2 §R2-H)
+
+test("RU-16 manager 토큰이 필요한 decide에 null이면 spawn 0, InvalidArg", () => {
+  const p = mkProject();
+  try {
+    const sp = countingSpawn();
+    const e = client(p, { spawn: sp.fn });
+    const reqs: DecideRequest[] = [
+      { action: "answer", id: "D-1", choice: "A", note: "n" },
+      { action: "comment", id: "D-1", note: "n" },
+      { action: "adopt", id: "D-1" },
+      { action: "cancel", id: "D-1", reason: "r" },
+      { ...ADD, replaces: "D-0" },
+    ];
+    for (const req of reqs) {
+      assert.throws(() => e.decide(req, null),
+        (err: unknown) => err instanceof InvalidArg && /manager token 필요/.test(err.message), req.action);
+    }
+    assert.equal(sp.count(), 0);
+    assert.equal(calls(p).length, 0);
+  } finally {
+    cleanup(p);
+  }
+});
+
+// ---------------------------------------------------------------- RU-17 (REV2 §R2-H)
+
+test("RU-17 job 내부 오류: done은 reject하지 않고 verify ENVIRONMENT / integrate UNKNOWN", async () => {
+  const p = mkProject();
+  try {
+    const wt = mkWorktree(p, "w1");
+    const throwing: SpawnFn = () => { throw new Error("spawn boom"); };
+    const noSpawn = client(p, { spawn: throwing });
+    assert.equal((await noSpawn.startVerifyJob("T1", wt, SHA_A).done).code, "ENVIRONMENT");
+    assert.equal((await noSpawn.startIntegrateJob("T1").done).code, "UNKNOWN");
+
+    const badClock = client(p, { now: () => { throw new Error("clock boom"); } });
+    const v = badClock.startVerifyJob("T1", wt, SHA_A);
+    const i = badClock.startIntegrateJob("T1");
+    await assert.doesNotReject(v.done);
+    await assert.doesNotReject(i.done);
+    assert.equal((await v.done).code, "ENVIRONMENT");
+    assert.equal((await i.done).code, "UNKNOWN");
+    // 실패 뒤 실행 중 표시가 풀려 다음 job을 막지 않는다
+    control(p, { verify: { report: { status: "PASS", scope: "full", commit: SHA_A } } });
+    const again = badClock.startVerifyJob("T1", wt, SHA_A);
+    assert.equal((await again.done).code, "ENVIRONMENT"); // BUSY가 아니다
+    assert.equal((await client(p).startVerifyJob("T1", wt, SHA_A).done).code, "OK");
+
+    // 보고서 읽기 예외(보고서 자리가 폴더)
+    control(p, { verify: { exit: 0 } });
+    const gp = spawnSync("git", ["-C", wt, "rev-parse", "--git-path", "claude-verify-report.json"], { encoding: "utf8", timeout: 60000 });
+    const reportPath = resolve(wt, gp.stdout.trim());
+    rmSync(reportPath, { force: true });
+    mkdirSync(reportPath, { recursive: true });
+    const o = await client(p).startVerifyJob("T1", wt, SHA_A).done;
+    assert.equal(o.code, "ENVIRONMENT");
+    assert.equal(o.report, null);
+  } finally {
+    cleanup(p);
+  }
+});
+
+test("REV2 target은 받은 CoreTarget이고 deps는 정한 키만 받는다", () => {
+  const p = mkProject();
+  try {
+    const t = { root: p.root, coreDir: p.coreDir, python: requirePython(), fence: FENCE };
+    const e = createEngineClient(t);
+    assert.deepEqual(e.target, t);
+    assert.throws(() => createEngineClient(t, { spawnz: () => null }), /unknown engine deps key/);
+    assert.throws(() => createEngineClient(t, { timeoutMs: 0 }), /timeoutMs/);
   } finally {
     cleanup(p);
   }

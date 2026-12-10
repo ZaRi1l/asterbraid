@@ -10,7 +10,7 @@ import { homedir, hostname, tmpdir } from "node:os";
 import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { ASSIGNMENT, SAFE_ID, SHA40, TEXT_MAX } from "../shared/contracts.ts";
-import type { CoreCode, CoreResult, ResultCode } from "../shared/contracts.ts";
+import type { CoreCode, CoreResult, DispatchPool, ResultCode } from "../shared/contracts.ts";
 
 export type SpawnFn = (command: string, args: readonly string[], options: SpawnOptions) => ChildProcess;
 
@@ -24,57 +24,48 @@ export class InvalidArg extends Error {
 }
 
 // Core sched_rules.DECISION_KINDS와 같다.
-export const DECISION_KINDS = ["ui", "ux", "architecture", "data", "breaking", "dependency", "requirements",
+const DECISION_KINDS = ["ui", "ux", "architecture", "data", "breaking", "dependency", "requirements",
   "direction", "environment", "limit", "other"] as const;
-export type DecisionKind = (typeof DECISION_KINDS)[number];
 
-export type DecideReq =
-  | {
-    op: "add"; id: string; title: string; question: string; kind: DecisionKind; tasks: readonly string[];
-    options: readonly string[];   // 'KEY: 설명' 2~6개
-    pros: readonly string[];      // 'KEY: …'
-    cons: readonly string[];      // 'KEY: …'
-    recommend?: string; why?: string; hold: "start" | "merge"; askUser?: boolean;
-    replaces?: string; managerToken?: string;   // 토큰은 replaces가 있을 때만 쓴다(R-3)
-  }
-  | { op: "answer"; id: string; choice: string; note: string; managerToken: string }
-  | { op: "comment"; id: string; note: string; managerToken: string }
-  | { op: "adopt"; id: string; managerToken: string }
-  | { op: "cancel"; id: string; reason: string; managerToken: string };
+// 서명은 M2-DESIGN-REV2 §R2-A.4 원문 그대로다.
+export type DecideRequest =
+  | { action: "add"; id: string; title: string; question: string; kind: string; tasks: string[];
+      options: { key: string; label: string; pros?: string; cons?: string }[];
+      recommend?: string; why?: string; hold: "start" | "merge"; askUser: boolean; replaces?: string }
+  | { action: "answer"; id: string; choice: string; note: string }
+  | { action: "comment"; id: string; note: string }
+  | { action: "adopt"; id: string }
+  | { action: "cancel"; id: string; reason: string };
 
-export interface JobOutcome {
-  code: ResultCode;
-  summary: string;
-  report: { status: string; scope: string; commit: string } | null;
-  integrateStatus: string | null;
-}
-export interface JobHandle { jobId: string; done: Promise<JobOutcome>; }
+export interface JobOutcome { code: ResultCode; summary: string; report: { status: string; scope: string; commit: string } | null; integrateStatus: string | null; }
+export interface JobHandle { jobId: string; done: Promise<JobOutcome>; }   // done은 reject하지 않는다
 
 export interface EngineClient {
+  readonly target: CoreTarget;
   status(): Promise<CoreResult>;
   ownerStatus(): Promise<CoreResult>;
   next(pool: "implement" | "verify" | "merge"): Promise<CoreResult>;
-  handoffShow(id: string): Promise<CoreResult>;
+  handoffShow(taskId: string): Promise<CoreResult>;
   cleanupDryRun(): Promise<CoreResult>;
   load(file: string): Promise<CoreResult>;
-  start(id: string, pool: "implement" | "verify", agent: string, replace?: string): Promise<CoreResult>;
-  submit(id: string, wt: string): Promise<CoreResult>;
-  sync(id: string, wt: string): Promise<CoreResult>;
-  evidence(id: string, name: string, verdict: "PASS" | "FAIL", sha: string, scope: string, notes: string,
-    token: string): Promise<CoreResult>;
-  fail(id: string, reason: string): Promise<CoreResult>;
-  decide(req: DecideReq): Promise<CoreResult>;
-  handoffWrite(id: string, file: string): Promise<CoreResult>;
-  startVerifyJob(id: string, wt: string, sha: string): JobHandle;
-  startIntegrateJob(id: string): JobHandle;
+  start(taskId: string, pool: DispatchPool, agent: string, replace?: string): Promise<CoreResult>;
+  submit(taskId: string, wt: string): Promise<CoreResult>;
+  sync(taskId: string, wt: string): Promise<CoreResult>;
+  evidence(taskId: string, verifier: string, verdict: "PASS" | "FAIL", sha: string, scope: string, notes: string, token: string): Promise<CoreResult>;
+  fail(taskId: string, reason: string): Promise<CoreResult>;
+  decide(req: DecideRequest, managerToken: string | null): Promise<CoreResult>;
+  handoffWrite(taskId: string, file: string): Promise<CoreResult>;
+  startVerifyJob(taskId: string, wt: string, sha: string): JobHandle;
+  startIntegrateJob(taskId: string): JobHandle;
 }
 
-export interface EngineDeps {
+/** createEngineClient의 deps(시험 주입 전용, 다른 작업은 쓰지 않는다). type alias라 Record<string, unknown>에 대입된다. */
+export type EngineDeps = {
   spawn?: SpawnFn;
   now?: () => number;
-  /** 테스트 주입 전용(RU-8·RU-13·RU-14): 모든 호출의 시간 제한(ms)을 이 값으로 바꾼다. */
+  /** 모든 호출의 시간 제한(ms)을 이 값으로 바꾼다(RU-8·RU-13·RU-14). */
   timeoutMs?: number;
-}
+};
 
 // ---------- 자식 환경 (§5.2.3) ----------
 
@@ -353,15 +344,29 @@ function coreResult(raw: Raw, durationMs: number, timeoutMs: number, root: strin
 
 // ---------- 클라이언트 ----------
 
+function checkDeps(deps: Record<string, unknown> | undefined): EngineDeps {
+  if (deps === undefined) return {};
+  for (const k of Object.keys(deps)) {
+    if (!["spawn", "now", "timeoutMs"].includes(k)) throw new Error(`unknown engine deps key: ${k}`);
+  }
+  if (deps.spawn !== undefined && typeof deps.spawn !== "function") throw new Error("engine deps.spawn: function이 아니다");
+  if (deps.now !== undefined && typeof deps.now !== "function") throw new Error("engine deps.now: function이 아니다");
+  if (deps.timeoutMs !== undefined && !(typeof deps.timeoutMs === "number" && deps.timeoutMs > 0)) {
+    throw new Error("engine deps.timeoutMs: 양수가 아니다");
+  }
+  return deps as EngineDeps;
+}
+
 const T30 = 30_000;
 const T60 = 60_000;
 const T120 = 120_000;
 const T_VERIFY = 900_000;
 const T_INTEGRATE = 3_600_000;
 
-export function createEngineClient(t: CoreTarget, deps?: EngineDeps): EngineClient {
-  const spawnFn: SpawnFn = deps?.spawn ?? (nodeSpawn as SpawnFn);
-  const now = deps?.now ?? Date.now;
+export function createEngineClient(t: CoreTarget, deps?: Record<string, unknown>): EngineClient {
+  const d = checkDeps(deps);
+  const spawnFn: SpawnFn = d.spawn ?? (nodeSpawn as SpawnFn);
+  const now = d.now ?? Date.now;
   const root = path.resolve(t.root);
   if (normPath(t.coreDir) !== normPath(path.join(root, ".claude", "hooks"))) throw new Error("core not found: coreDir");
   const coreDir = path.resolve(t.coreDir);
@@ -382,7 +387,7 @@ export function createEngineClient(t: CoreTarget, deps?: EngineDeps): EngineClie
   const runningVerify = new Set<string>();
   let integrateRunning = false;
 
-  const limit = (ms: number): number => deps?.timeoutMs ?? ms;
+  const limit = (ms: number): number => d.timeoutMs ?? ms;
 
   function checkWt(v: unknown): string {
     if (typeof v !== "string" || !path.isAbsolute(v) || !isDir(v)) throw new InvalidArg("wt: 폴더가 아니다");
@@ -418,53 +423,68 @@ export function createEngineClient(t: CoreTarget, deps?: EngineDeps): EngineClie
     return sched(["status", "--json"], root, T30);
   }
 
-  function decideArgs(req: DecideReq): { args: string[]; extra: Record<string, string> } {
+  // §R2-A.4 토큰 규칙: answer·comment·adopt·cancel과 replaces가 있는 add에만 넣고, 그때 null이면 InvalidArg.
+  // 토큰이 필요 없는 호출에 온 값은 넣지 않는다(무시).
+  function managerEnv(token: string | null): Record<string, string> {
+    if (token === null || token === undefined) throw new InvalidArg("manager token 필요");
+    return { ASTERBRAID_MANAGER_TOKEN: checkToken(token, "managerToken") };
+  }
+
+  function decideArgs(req: DecideRequest, token: string | null): { args: string[]; extra: Record<string, string> } {
     if (req === null || typeof req !== "object") throw new InvalidArg("req: 객체가 아니다");
     const id = checkId(req.id, "id");
-    switch (req.op) {
+    switch (req.action) {
       case "add": {
         const kind = checkEnum(req.kind, DECISION_KINDS, "kind");
         const hold = checkEnum(req.hold, ["start", "merge"] as const, "hold");
         const tasks = checkList(req.tasks, "tasks", 0, 64).map((x, i) => checkId(x, `tasks[${i}]`));
-        const options = checkList(req.options, "options", 2, 6).map((x, i) => checkText(x, `options[${i}]`));
-        const pros = checkList(req.pros, "pros", 0, 6).map((x, i) => checkText(x, `pros[${i}]`));
-        const cons = checkList(req.cons, "cons", 0, 6).map((x, i) => checkText(x, `cons[${i}]`));
+        const options = checkList(req.options, "options", 2, 6);
+        const opt: string[] = [];
+        const pros: string[] = [];
+        const cons: string[] = [];
+        options.forEach((o, i) => {
+          const r = (o ?? {}) as { key?: unknown; label?: unknown; pros?: unknown; cons?: unknown };
+          const key = checkText(r.key, `options[${i}].key`, 64);
+          // Core는 'KEY: 내용'을 첫 ':'에서 나누고 앞뒤 공백을 지운다. 키가 그대로 왕복하도록 ':'·앞뒤 공백을 거부한다.
+          if (key.includes(":") || key.trim() !== key) throw new InvalidArg(`options[${i}].key: ':'나 앞뒤 공백을 쓸 수 없다`);
+          checkText(r.label, `options[${i}].label`);
+          opt.push(checkText(`${key}: ${String(r.label)}`, `options[${i}]`));
+          if (r.pros !== undefined) pros.push(checkText(`${key}: ${checkText(r.pros, `options[${i}].pros`)}`, `options[${i}].pros`));
+          if (r.cons !== undefined) cons.push(checkText(`${key}: ${checkText(r.cons, `options[${i}].cons`)}`, `options[${i}].cons`));
+        });
         const args = ["decide", "add", `--id=${id}`, `--title=${checkText(req.title, "title")}`,
           `--question=${checkText(req.question, "question")}`, `--kind=${kind}`, `--tasks=${tasks.join(",")}`,
-          ...options.map((x) => `--option=${x}`), ...pros.map((x) => `--pros=${x}`), ...cons.map((x) => `--cons=${x}`)];
+          ...opt.map((x) => `--option=${x}`), ...pros.map((x) => `--pros=${x}`), ...cons.map((x) => `--cons=${x}`)];
         if (req.recommend !== undefined) {
           args.push(`--recommend=${checkText(req.recommend, "recommend")}`, `--why=${checkText(req.why, "why")}`);
         } else if (req.why !== undefined) {
           throw new InvalidArg("why: recommend 없이 줄 수 없다");
         }
         args.push(`--hold=${hold}`);
-        if (req.askUser !== undefined && typeof req.askUser !== "boolean") throw new InvalidArg("askUser: boolean이 아니다");
-        if (req.askUser === true) args.push("--ask-user");
+        if (typeof req.askUser !== "boolean") throw new InvalidArg("askUser: boolean이 아니다");
+        if (req.askUser) args.push("--ask-user");
         if (req.replaces !== undefined) {
           args.push(`--replaces=${checkId(req.replaces, "replaces")}`);
-          return { args, extra: { ASTERBRAID_MANAGER_TOKEN: checkToken(req.managerToken, "managerToken") } };
+          return { args, extra: managerEnv(token) };
         }
         return { args, extra: {} };
       }
       case "answer":
         return {
           args: ["decide", "answer", id, `--choice=${checkText(req.choice, "choice")}`, `--note=${checkText(req.note, "note")}`, "--by=user"],
-          extra: { ASTERBRAID_MANAGER_TOKEN: checkToken(req.managerToken, "managerToken") },
+          extra: managerEnv(token),
         };
       case "comment":
-        return {
-          args: ["decide", "comment", id, `--note=${checkText(req.note, "note")}`, "--by=user"],
-          extra: { ASTERBRAID_MANAGER_TOKEN: checkToken(req.managerToken, "managerToken") },
-        };
+        return { args: ["decide", "comment", id, `--note=${checkText(req.note, "note")}`, "--by=user"], extra: managerEnv(token) };
       case "adopt":
-        return { args: ["decide", "adopt", id], extra: { ASTERBRAID_MANAGER_TOKEN: checkToken(req.managerToken, "managerToken") } };
+        return { args: ["decide", "adopt", id], extra: managerEnv(token) };
       case "cancel":
         return {
           args: ["decide", "cancel", id, `--reason=${checkText(req.reason, "reason")}`, "--by=user"],
-          extra: { ASTERBRAID_MANAGER_TOKEN: checkToken(req.managerToken, "managerToken") },
+          extra: managerEnv(token),
         };
       default:
-        throw new InvalidArg("op: 허용 값이 아니다");
+        throw new InvalidArg("action: 허용 값이 아니다");
     }
   }
 
@@ -528,7 +548,10 @@ export function createEngineClient(t: CoreTarget, deps?: EngineDeps): EngineClie
     }
   }
 
+  const target: CoreTarget = Object.freeze({ root: t.root, coreDir: t.coreDir, python: t.python, fence: t.fence });
+
   return {
+    target,
     status,
     ownerStatus: () => sched(["owner", "status"], root, T30),
     next: (pool) => sched(["next", "--pool", checkEnum(pool, ["implement", "verify", "merge"] as const, "pool")], root, T30),
@@ -557,8 +580,8 @@ export function createEngineClient(t: CoreTarget, deps?: EngineDeps): EngineClie
       return sched(args, root, T30, { ASTERBRAID_VERIFIER_TOKEN: checkToken(token, "token") });
     },
     fail: (id, reason) => sched(["fail", checkId(id, "id"), `--reason=${checkText(reason, "reason")}`], root, T30),
-    decide: (req) => {
-      const { args, extra } = decideArgs(req);
+    decide: (req, managerToken) => {
+      const { args, extra } = decideArgs(req, managerToken);
       return sched(args, root, T30, extra);
     },
     handoffWrite: (id, file) => {

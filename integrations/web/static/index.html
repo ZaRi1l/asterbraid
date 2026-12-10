@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>AsterBraid 웹 관제</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/app.css">
+<script src="/static/app.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <div class="top-row">
+    <span class="brand">✦ AsterBraid</span>
+    <span id="project" class="project"></span>
+    <span id="mode" class="chip" hidden></span>
+    <span class="spacer"></span>
+    <label class="interval">갱신
+      <select id="interval" aria-label="갱신 간격">
+        <option value="1">1초</option>
+        <option value="2">2초</option>
+        <option value="5">5초</option>
+        <option value="10">10초</option>
+      </select>
+    </label>
+  </div>
+  <nav id="tabs" class="tabs" role="tablist" aria-label="탭">
+    <button type="button" role="tab" data-tab="overview"><span class="tab-key">1</span><span class="tab-label">현황</span><span class="tab-badge" hidden></span></button>
+    <button type="button" role="tab" data-tab="tasks"><span class="tab-key">2</span><span class="tab-label">작업</span><span class="tab-badge" hidden></span></button>
+    <button type="button" role="tab" data-tab="agents"><span class="tab-key">3</span><span class="tab-label">에이전트</span><span class="tab-badge" hidden></span></button>
+    <button type="button" role="tab" data-tab="decisions"><span class="tab-key">4</span><span class="tab-label">승인·결정</span><span class="tab-badge" hidden></span></button>
+    <button type="button" role="tab" data-tab="git"><span class="tab-key">5</span><span class="tab-label">통합·지표</span><span class="tab-badge" hidden></span></button>
+    <button type="button" role="tab" data-tab="activity"><span class="tab-key">6</span><span class="tab-label">활동</span><span class="tab-badge" hidden></span></button>
+    <button type="button" role="tab" data-tab="commands"><span class="tab-key">7</span><span class="tab-label">명령</span><span class="tab-badge" hidden></span></button>
+    <button type="button" role="tab" data-tab="backlog"><span class="tab-key">8</span><span class="tab-label">남은 일</span><span class="tab-badge" hidden></span></button>
+    <button type="button" role="tab" data-tab="models"><span class="tab-key">9</span><span class="tab-label">모델</span><span class="tab-badge" hidden></span></button>
+  </nav>
+</header>
+<div id="banner" class="banner" role="alert" hidden></div>
+<main class="main">
+  <section id="head" class="card head" aria-label="요약"></section>
+  <div id="toolbar" class="toolbar"></div>
+  <section id="body" class="card body" role="tabpanel"></section>
+</main>
+<footer class="foot">
+  <div id="result" class="result" role="status" aria-live="polite"></div>
+  <div id="status" class="status"></div>
+</footer>
+</body>
+</html>

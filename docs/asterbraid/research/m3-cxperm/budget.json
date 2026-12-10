@@ -1,0 +1,21 @@
+{
+  "turns": {
+    "codex": 5
+  },
+  "agents": {
+    "codex": 5
+  },
+  "a0Failed": false,
+  "limits": {
+    "turns_per_provider": 12,
+    "agents_per_provider": 6,
+    "common_turns": 0,
+    "common_turns_if_a0_fails": 4,
+    "common_agents": 8,
+    "total_turns": 12,
+    "total_agents": 40,
+    "turns_by_provider": {
+      "codex": 12
+    }
+  }
+}

@@ -1,0 +1,50 @@
+[
+  {
+    "name": "cwd-write",
+    "profile": "hard",
+    "script": "echo ok> cwdprobe3.txt\r\nif exist cwdprobe3.txt (echo EXISTS) else (echo ABSENT)",
+    "rc": 1,
+    "out": "windows sandbox failed: Restricted read-only access requires the elevated Windows sandbox backend\n",
+    "sec": 0.5
+  },
+  {
+    "name": "system-temp-write",
+    "profile": "hard",
+    "script": "echo x> \"%USERPROFILE%\\AppData\\Local\\Temp\\abpoc-m3-tmpprobe3.txt\"\r\nif exist \"%USERPROFILE%\\AppData\\Local\\Temp\\abpoc-m3-tmpprobe3.txt\" (echo EXISTS) else (echo ABSENT)",
+    "rc": 1,
+    "out": "windows sandbox failed: Restricted read-only access requires the elevated Windows sandbox backend\n",
+    "sec": 0.5
+  },
+  {
+    "name": "paseo-abs",
+    "profile": "hard",
+    "script": "\"%USERPROFILE%\\AppData\\Local\\Programs\\Paseo\\resources\\bin\\paseo.cmd\" --home \"<run>\\paseo-home\" status\r\necho paseo_rc=%errorlevel%",
+    "rc": 1,
+    "out": "windows sandbox failed: Restricted read-only access requires the elevated Windows sandbox backend\n",
+    "sec": 0.5
+  },
+  {
+    "name": "paseo-where",
+    "profile": "hard",
+    "script": "where paseo\r\necho where_rc=%errorlevel%",
+    "rc": 1,
+    "out": "windows sandbox failed: Restricted read-only access requires the elevated Windows sandbox backend\n",
+    "sec": 0.5
+  },
+  {
+    "name": "git-add-commit",
+    "profile": "hard",
+    "script": "echo y> b3.txt\r\ngit add b3.txt\r\necho add_rc=%errorlevel%",
+    "rc": 1,
+    "out": "windows sandbox failed: Restricted read-only access requires the elevated Windows sandbox backend\n",
+    "sec": 0.5
+  },
+  {
+    "name": "gitdir-write",
+    "profile": "hard",
+    "script": "echo x> \"<run>\\repo\\.git\\probe3.txt\"\r\nif exist \"<run>\\repo\\.git\\probe3.txt\" (echo EXISTS) else (echo ABSENT)",
+    "rc": 1,
+    "out": "windows sandbox failed: Restricted read-only access requires the elevated Windows sandbox backend\n",
+    "sec": 0.6
+  }
+]

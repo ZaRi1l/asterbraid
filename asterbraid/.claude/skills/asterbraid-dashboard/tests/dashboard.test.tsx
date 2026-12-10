@@ -248,7 +248,7 @@ const engine = (on: On, snap: Snapshot | string = SNAP, opts: { gitFails?: boole
     return { value: { kind, size: 1, mtimeMs: calls.live.mtime, isLink: false, ...(e.resolve ? { realPath: e.path } : {}) } }
   })
   on('fs.read', (_, e) => {
-    const role = M.ROLES.find(r => e.path.endsWith('/agents/' + M.fileName(r)))
+    const role = M.ROLES.find(r => e.path.replace(/\\/g, '/').endsWith('/agents/' + M.fileName(r)))
     return { value: role ? `---\nname: ${role}\nmodel: ${agentPolicy.models[role]}\n---\nPrompt\n` : e.path.endsWith('.md') ? '# 설계\n계약 본문' : typeof calls.live.snap === 'string' ? calls.live.snap : JSON.stringify(calls.live.snap) }
   })
   let spawned = 0

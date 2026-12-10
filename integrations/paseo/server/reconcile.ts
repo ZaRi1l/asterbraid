@@ -16,8 +16,8 @@ export interface ReconcileReport {
 export function statusCache(rt: Runtime): () => Promise<unknown | null> {
   let done: Promise<CoreResult> | null = null;
   return async () => {
-    done ??= rt.p.engine.status();
-    const r = await done;
+    if (done === null) done = rt.p.engine.status();
+    const r: CoreResult = await done;
     return r.code === "OK" ? r.json : null;
   };
 }

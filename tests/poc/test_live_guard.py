@@ -70,6 +70,13 @@ class SpawnGuardTests(unittest.TestCase):
         with self.assertRaises(SystemExit):
             live.parse_blocked(["other=TIMEOUT"])
 
+    def test_held_antigravity_gets_no_agy_on_daemon_path(self):
+        tools = {"codex": "C:/npm/codex.cmd", "agy": "C:/agy/bin/agy.exe"}
+        both = live.daemon_path_dirs({"tools": tools})
+        self.assertEqual([Path(p).as_posix() for p in both], ["C:/npm", "C:/agy/bin"])
+        held = live.daemon_path_dirs({"tools": tools, "blockedProviders": {"antigravity": "DECISION: hold"}})
+        self.assertEqual([Path(p).as_posix() for p in held], ["C:/npm"])
+
     def test_parse_turn_caps(self):
         self.assertEqual(live.parse_turn_caps(["claude=4", "codex=3"]), {"claude": 4, "codex": 3})
         self.assertEqual(live.parse_turn_caps(None), {})

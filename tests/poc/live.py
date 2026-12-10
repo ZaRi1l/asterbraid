@@ -99,6 +99,13 @@ def tool_version(argv: list[str], runner) -> str | None:
 # run context
 # ---------------------------------------------------------------------------------------
 
+def daemon_path_dirs(state: dict) -> list[str]:
+    """Folders put in front of the daemon's PATH. A held-out antigravity gets no agy folder, so the
+    daemon cannot resolve (and so cannot run) agy."""
+    names = ["codex"] + ([] if "antigravity" in state.get("blockedProviders", {}) else ["agy"])
+    return [str(Path(p).parent) for p in (state.get("tools", {}).get(n) for n in names) if p]
+
+
 class Ctx:
     def __init__(self, run_dir: Path, runner=paseo_mod.subprocess_runner):
         self.run_dir = Path(run_dir)
@@ -205,7 +212,7 @@ class Ctx:
                 str(res_dir / "app.asar.unpacked/dist/daemon/node-entrypoint-runner.js"), "node-script",
                 str(res_dir / "app.asar/node_modules/@getpaseo/cli/dist/index.js"), "daemon", "run", "--home", str(home)]
         env = {k: v for k, v in scrubbed_env().items() if not k.startswith("PASEO_")}
-        extra = [str(Path(p).parent) for p in (self.state["tools"].get("codex"), self.state["tools"].get("agy")) if p]
+        extra = daemon_path_dirs(self.state)
         env["PATH"] = os.pathsep.join(extra + [env.get("PATH", "")])
         env.update(ELECTRON_RUN_AS_NODE="1", PASEO_NODE_ENV="production",
                    PASEO_LISTEN=f"127.0.0.1:{port}", PASEO_HOME=str(home))
@@ -567,7 +574,10 @@ def preflight_checks(ctx: Ctx) -> None:
     vers["paseo"] = tool_version([st["tools"]["paseo"], "--version"], ctx.runner)
     vers["claude"] = tool_version([st["tools"]["claude"], "--version"], ctx.runner) if st["tools"]["claude"] else None
     vers["codex"] = tool_version([st["tools"]["codex"], "--version"], ctx.runner) if st["tools"]["codex"] else None
-    vers["agy"] = tool_version([st["tools"]["agy"], "--version"], ctx.runner) if st["tools"]["agy"] else None
+    if "antigravity" in st.get("blockedProviders", {}):
+        vers["agy"] = "not run (antigravity held out of this run)"  # agy is not called at all
+    else:
+        vers["agy"] = tool_version([st["tools"]["agy"], "--version"], ctx.runner) if st["tools"]["agy"] else None
     for name, argv in (("git", ["git", "--version"]), ("uv", ["uv", "--version"]), ("node", ["node", "--version"])):
         exe = shutil.which(argv[0])
         vers[name] = tool_version([exe, *argv[1:]], ctx.runner) if exe else None

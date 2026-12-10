@@ -8,7 +8,7 @@
 - 역할별 혼합 공급자 지원: 승인.
 - Paseo 공급자 검증 순서 Claude Code → Codex → Antigravity → OpenCode: 승인.
 - Paseo 9탭 기능 최종 동등성: 승인.
-- Paseo 없는 독립 웹 UI와 Codex/Antigravity 직접 실행 경로: 사용자 추가 요구로 기록. 독립 실행 어댑터와 제어 API는 필요성이 생겼으나 구현 방식/시점/채팅 범위 미결.
+- Paseo 없는 독립 웹 UI와 Codex/Antigravity 직접 실행 경로: 사용자 추가 요구로 기록. 독립 실행 어댑터와 제어 API는 장기 목표이며 채팅 범위는 ADR-0002로 승인, 구현 방식/시점은 미결.
 
 - 독립 Web UI 통합형(B안): 사용자 승인. Manager 채팅/프로젝트 선택/에이전트 제어/세션 복구/기존 관제 기능 포함. [ADR-0002](adr/0002-standalone-web-scope.md). 공급자별 실행 가능성과 세부 계약은 미결.
 
@@ -26,7 +26,7 @@
 ## 남은 사용자 방향 논의 (제안)
 1. 보안/권한·승인 및 자동화 경계 (방향 승인 완료).
 2. 설치/배포·프로젝트 관리·로컬/원격 접근 범위 (방향 승인). [ADR-0008](adr/0008-modular-installation-and-project-management.md). 사용자 개발 기간/규모 우려: 장기 목표와 첫 출시 범위를 분리하는 마지막 논의에서 반영.
-3. 첫 릴리스와 이후 마일스톤의 범위 및 완료 기준 (다음 논의; MVP 최소 범위와 지연 방지 우선).
+3. 첫 릴리스와 이후 마일스톤의 범위 및 완료 기준 (마지막 논의 진행). 사용자 우선순위: Paseo에서 Claude Code/Codex/Antigravity 등을 AsterBraid 역할로 배정하고 기존 검증·통합 흐름이 실제로 동작하는 간단한 혼합 공급자 MVP. 전체 Runtime/Web UI/직접 실행을 선행하지 않는다. [ADR-0009](adr/0009-paseo-first-mvp.md) 세부 제안 승인 대기.
 세부 Worktree 소유권, 잠금/복구, API, 저장 형식, UI 기술 및 테스트는 Phase 5~8에서 설계하고 중요한 trade-off만 사용자에게 확인한다. 이 세 묶음은 논의 효율을 위한 제안이며 추가 쟁점이 생길 수 있다.
 
 ## 세부 결정 후보
@@ -62,4 +62,4 @@ O-004: worktree lifetime, event loss, remote auth, no-relay, Windows/Linux.
 O-005: 코드 재사용률·토큰·성능·E2E 결과는 미측정.
 O-006: integration 중 decision/evidence 변경 race 및 approval identity.
 ## 이후
-Phase 5 핵심 아키텍처/ADR, Phase 6 명령·데이터·상태·오류·보안 상세 계약, Phase 7 검증 전략, Phase 8 milestone/exit criteria, Phase 9 최종 설계 및 구현 인계. ADR-0001 방향 승인, 세부 기술 ADR 미결. 
+Phase 5 핵심 아키텍처/ADR, Phase 6 명령·데이터·상태·오류·보안 상세 계약, Phase 7 검증 전략, Phase 8 milestone/exit criteria, Phase 9 최종 설계 및 구현 인계. ADR-0001~0008 방향 승인, ADR-0009 세부 MVP 범위 논의 중, 세부 기술 ADR 미결. 

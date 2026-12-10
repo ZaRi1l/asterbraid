@@ -1,0 +1,4 @@
+{
+  "id": "abpoc",
+  "requirements": { "paseo": ">=0.20.3" }
+}

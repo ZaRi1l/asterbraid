@@ -1,0 +1,83 @@
+"""Secret masking and evidence leak scan (design M0-STRATEGY 7.7)."""
+
+from __future__ import annotations
+
+import tempfile
+import unittest
+from pathlib import Path
+
+import evidence
+from redact import find_secrets, redact
+
+SHA = "c96e3c5a1b2c3d4e5f60718293a4b5c6d7e8f901"
+TOKEN = "sk-" + "A1b2C3d4E5f6G7h8I9j0K1l2"
+JWT = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.c2lnbmF0dXJlMTIz"
+
+
+class RedactTests(unittest.TestCase):
+    def test_redact_masks_secrets_keeps_sha(self):
+        home = Path("C:/Users/SomeUser")
+        text = "\n".join([
+            f"key {TOKEN}",
+            "Authorization: Bearer abcdef0123456789xyz",
+            "API_KEY=supersecretvalue123",
+            '{"authToken": "tok-123-secret", "count": 3}',
+            "Cookie: session=abc123def",
+            "url https://user:hunter2@example.invalid/x?password=pw123",
+            f"jwt {JWT}",
+            "gh token ghp_" + "a" * 36,
+            r"path C:\Users\SomeUser\.paseo\x and C:/Users/SomeUser/y",
+            "long " + "Ab1" * 20,
+            f"commit {SHA}",
+        ])
+        out = redact(text, home=home)
+        for secret in (TOKEN, "abcdef0123456789xyz", "supersecretvalue123", "tok-123-secret", "session=abc123def",
+                       "hunter2", "pw123", JWT, "ghp_" + "a" * 36, "SomeUser", "Ab1" * 20):
+            self.assertNotIn(secret, out)
+        self.assertIn(SHA, out)
+        self.assertIn("%USERPROFILE%", out)
+        self.assertIn('"count": 3', out)
+        self.assertEqual(find_secrets(out), [])
+
+    def test_run_dir_becomes_placeholder(self):
+        out = redact(r"cwd C:\Temp\abpoc-12345678\wt\impl-1", home="C:/nowhere", run_dir=r"C:\Temp\abpoc-12345678")
+        self.assertEqual(out, r"cwd <run>\wt\impl-1")
+
+    def test_find_secrets_reports_without_echoing(self):
+        hits = find_secrets(f"token={TOKEN}")
+        self.assertTrue(hits)
+        self.assertFalse(any(TOKEN in h for h in hits))
+        self.assertTrue(find_secrets("uses MyCustomRoute provider", forbidden=["mycustomroute"]))
+
+
+class EvidenceScanTests(unittest.TestCase):
+    def test_evidence_scan_rejects_leak(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            leak = folder / "planted.log"
+            leak.write_text(f"Authorization: Bearer {TOKEN}\n", encoding="utf-8")
+            w = evidence.EvidenceWriter(folder)
+            with self.assertRaises(evidence.EvidenceError):
+                w.write_text("clean.md", "nothing secret here")
+            self.assertFalse(leak.exists())
+            self.assertTrue((folder / "clean.md").exists())
+            # written content is redacted before the scan, so a secret given to the writer is masked
+            w.write_text("masked.log", f"api_key={TOKEN}")
+            self.assertNotIn(TOKEN, (folder / "masked.log").read_text(encoding="utf-8"))
+
+    def test_evidence_scan_rejects_forbidden_provider_name(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            w = evidence.EvidenceWriter(Path(tmp), forbidden=["customproviderx"])
+            with self.assertRaises(evidence.EvidenceError):
+                w.write_text("p.log", "provider customproviderx available")
+            self.assertFalse((Path(tmp) / "p.log").exists())
+
+    def test_excerpt_is_capped(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            w = evidence.EvidenceWriter(Path(tmp))
+            p = w.write_excerpt("e.log", "\n".join(f"line {i}" for i in range(500)))
+            self.assertLessEqual(len(p.read_text(encoding="utf-8").splitlines()), evidence.MAX_EXCERPT_LINES + 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

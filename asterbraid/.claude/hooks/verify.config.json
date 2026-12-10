@@ -1,0 +1,19 @@
+{
+    "_comment": "처음 실행 때 manager가 설계 문서를 보고 고친다. 키 설명은 .claude/skills/asterbraid-bootstrap/SKILL.md를 본다.",
+    "test_command": ["{python}", "-m", "unittest"],
+    "test_env": {"PYTHONDONTWRITEBYTECODE": "1", "PYTHONPYCACHEPREFIX": ".no-pycache"},
+    "python_candidates": [".venv/Scripts/python.exe", ".venv/bin/python"],
+    "relevant_prefixes": ["src/", "tests/"],
+    "relevant_suffixes": [".py"],
+    "relevant_files": ["pyproject.toml", "setup.py", "setup.cfg", "requirements.txt"],
+    "ignored_prefixes": [".claude/", "docs/"],
+    "ignored_suffixes": [".md", ".pyc"],
+    "base_refs": ["main", "master", "origin/HEAD"],
+    "timeout_s": 240,
+    "success_pattern": "^OK\\b",
+    "blocked_patterns": [
+        "^ModuleNotFoundError: No module named",
+        "^(?:\\w+\\.)*MemoryError\\b"
+    ],
+    "preflight": []
+}

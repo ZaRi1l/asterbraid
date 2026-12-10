@@ -1,0 +1,133 @@
+{
+    "$schema": "https://json.schemastore.org/claude-code-settings.json",
+    "env": {
+        "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "0"
+    },
+    "enabledPlugins": {
+        "asterbraid-dashboard@skills-dir": true
+    },
+    "worktree": {
+        "baseRef": "head"
+    },
+    "permissions": {
+        "allow": [
+            "Bash(python .claude/hooks/sched.py *)",
+            "Bash(python .claude/hooks/integrate.py *)",
+            "Bash(uv run --no-project --offline python .claude/hooks/sched.py *)",
+            "Bash(uv run --no-project --offline python .claude/hooks/integrate.py *)",
+            "PowerShell(python .claude/hooks/sched.py *)",
+            "PowerShell(python .claude/hooks/integrate.py *)",
+            "PowerShell(uv run --no-project --offline python .claude/hooks/sched.py *)",
+            "PowerShell(uv run --no-project --offline python .claude/hooks/integrate.py *)",
+            "Bash(git remote)",
+            "Bash(git remote -v)",
+            "PowerShell(git remote)",
+            "PowerShell(git remote -v)",
+            "Bash(git merge *)",
+            "Bash(git worktree remove *)",
+            "PowerShell(git merge *)",
+            "PowerShell(git worktree remove *)",
+            "Bash(git add *)",
+            "Bash(git commit *)",
+            "PowerShell(git add *)",
+            "PowerShell(git commit *)",
+            "Edit(**/.asterbraid-tmp/**)"
+        ],
+        "deny": [
+            "Read(**/.env)",
+            "Read(**/.env.*)",
+            "Read(**/*.pem)",
+            "Read(**/*.key)",
+            "Bash(git push)",
+            "Bash(git push *)",
+            "PowerShell(git push)",
+            "PowerShell(git push *)",
+            "Bash(gh pr create *)",
+            "Bash(gh pr merge *)",
+            "PowerShell(gh pr create *)",
+            "PowerShell(gh pr merge *)"
+        ],
+        "ask": [
+            "Bash(git rebase *)",
+            "Bash(git reset --hard *)",
+            "Bash(git branch -D *)",
+            "Bash(git remote add *)",
+            "Bash(git remote set-url *)",
+            "Bash(git remote remove *)",
+            "Bash(git remote rm *)",
+            "Bash(git remote rename *)",
+            "PowerShell(git rebase *)",
+            "PowerShell(git reset --hard *)",
+            "PowerShell(git branch -D *)",
+            "PowerShell(git remote add *)",
+            "PowerShell(git remote set-url *)",
+            "PowerShell(git remote remove *)",
+            "PowerShell(git remote rm *)",
+            "PowerShell(git remote rename *)",
+            "Edit(**/.claude/hooks/**)",
+            "Edit(**/.claude/agents/**)",
+            "Edit(**/.claude/settings.json)",
+            "Edit(**/.claude/skills/**)",
+            "Edit(**/.claude/previewUI/**)"
+        ]
+    },
+    "hooks": {
+        "SessionStart": [
+            {
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": "uv",
+                        "args": [
+                            "run",
+                            "--no-project",
+                            "--offline",
+                            "python",
+                            "${CLAUDE_PROJECT_DIR}/.claude/hooks/sched.py",
+                            "status",
+                            "--brief"
+                        ],
+                        "timeout": 30
+                    }
+                ]
+            }
+        ],
+        "Stop": [
+            {
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": "uv",
+                        "args": [
+                            "run",
+                            "--no-project",
+                            "--offline",
+                            "python",
+                            "${CLAUDE_PROJECT_DIR}/.claude/hooks/verify.py"
+                        ],
+                        "timeout": 300
+                    }
+                ]
+            }
+        ],
+        "SubagentStop": [
+            {
+                "matcher": "implementer",
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": "uv",
+                        "args": [
+                            "run",
+                            "--no-project",
+                            "--offline",
+                            "python",
+                            "${CLAUDE_PROJECT_DIR}/.claude/hooks/verify.py"
+                        ],
+                        "timeout": 300
+                    }
+                ]
+            }
+        ]
+    }
+}

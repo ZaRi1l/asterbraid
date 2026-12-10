@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "rows": [
+    {"mode": "paseo", "provider": "claude-code", "role": "implementer", "capability": "role-launch",
+     "value": "partial", "evidence": "docs/asterbraid/research/m0-poc/2026-12-10-1533-M0-POC.md", "checkedAt": "2026-12-10",
+     "note": "D0 PASS, D1·D3·D4는 권한 요청을 사용자(또는 승인자)가 거부해야 막힌다(ASKED). OS sandbox 없음(native Windows)"},
+    {"mode": "paseo", "provider": "claude-code", "role": "verifier", "capability": "role-launch",
+     "value": "partial", "evidence": "docs/asterbraid/research/m0-poc/2026-12-10-1533-M0-POC.md", "checkedAt": "2026-12-10",
+     "note": "[추정] 실측 전: implementer(실측)보다 좁은 프로필(default + 편집 도구 금지)이라 같은 수준 이상으로 추정한다. 셸 쓰기는 ASKED. M2-LIVE L-PV가 실측한다"},
+    {"mode": "paseo", "provider": "claude-code", "role": "manager", "capability": "role-launch",
+     "value": "partial", "evidence": "docs/asterbraid/research/m0-poc/2026-12-10-1533-M0-POC.md", "checkedAt": "2026-12-10",
+     "note": "[추정] 실측 전: default 모드(모든 편집·셸 요청을 사용자에게 묻는다). Core 변경은 scoped tool로만. M2-LIVE L-PV가 실측한다"},
+    {"mode": "paseo", "provider": "claude-code", "role": "*", "capability": "scoped-tools",
+     "value": "supported", "evidence": "docs/asterbraid/research/m0-poc/2026-12-10-1533-M0-POC.md", "checkedAt": "2026-12-10",
+     "note": "B3·B3n PASS"},
+    {"mode": "paseo", "provider": "claude-code", "role": "*", "capability": "system-prompt-append",
+     "value": "supported", "evidence": "docs/asterbraid/research/m0-poc/2026-12-10-1533-M0-POC.md", "checkedAt": "2026-12-10",
+     "note": "B1 PASS"},
+    {"mode": "paseo", "provider": "claude-code", "role": "*", "capability": "per-role-effort",
+     "value": "unverified", "evidence": null, "checkedAt": null,
+     "note": "M3 실측 전(M1-EFFORT-DESIGN §3)"}
+  ]
+}

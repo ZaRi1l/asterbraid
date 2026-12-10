@@ -234,7 +234,7 @@ test("BR-9 결과의 currentRevision == 호출 뒤 ledger revision(읽기·변�
   }
 });
 
-test("BR-5s 토큰이 든 예외 메시지·Core 출력이 도구 응답(safeMessage·data)에 나가지 않는다", async () => {
+test("BR-5s 토큰이 든 예외 메시지·Core 출력이 도구 응답(safeMessage·data)과 ledger(operation 결과·note)에 나가지 않는다", async () => {
   const f = await bridgeFixture();
   const MTOK = "fake-mgr-token-zz9";
   const VTOK = "fake-ver-token-qq7";
@@ -259,6 +259,17 @@ test("BR-5s 토큰이 든 예외 메시지·Core 출력이 도구 응답(safeMes
       for (const s of [MTOK, VTOK, LONG, f.root]) assert.ok(!text.includes(s), `응답에 비밀·경로: ${text}`);
     }
     assert.match(JSON.stringify(r2.data), /\[REDACTED\]/);
+    // 3. ledger에 남는 문자열(operation 결과·binding note): Core 거부 문장·예외에 든 토큰 값도 가린다
+    f.engine.tasks = [{ id: "A", state: "READY", base: f.head }];
+    f.engine.replies.start = () => core("REFUSED", null, `start 거부 ${MTOK}`);
+    const r4 = await f.h.runTool("ab_dispatch", { operationId: "op-br-0004", taskId: "A", pool: "implement" }, f.mgr, f.sdk);
+    assert.equal(r4.code, "REFUSED");
+    const l = readLedger(f.commonDir)!;
+    assert.equal(l.dispatches[(r4.data as any).dispatchId].phase, "ABANDONED");
+    const stored = readFileSync(ledgerPaths(f.commonDir).file, "utf8") + readFileSync(journalPath(f.commonDir), "utf8");
+    for (const s of [MTOK, VTOK]) assert.ok(!stored.includes(s), "ledger·journal에 토큰 평문");
+    assert.match(JSON.stringify(l.operations["op-br-0004"].result), /\[REDACTED\]/, "operation 결과는 가린 문장");
+    assert.match(JSON.stringify(l.operations[OP2].result), /\[REDACTED\]/);
   } finally {
     f.cleanup();
   }

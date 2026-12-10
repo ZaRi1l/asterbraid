@@ -216,6 +216,73 @@ export function readLedger(commonDir: string): Ledger | null {
   }
 }
 
+/**
+ * 잠금이 오래된 것(§5.3: mtime이 60초보다 오래됨)이면 그 내용 원문, 아니면 null.
+ * 경합 중의 활성 잠금을 잘못 회수하지 않도록 더 본다: stat·읽기 실패(방금 지워짐·삭제 대기)는 활성,
+ * mtime이 0 이하·숫자 아님(삭제 대기 파일의 빈 정보 등)이면 활성, 내용의 at이 읽히고 60초 안이면 활성.
+ * 활성 잠금은 쓰자마자 at이 현재 시각이고 잠금 구간은 동기라 짧다(fn은 await하지 않는다).
+ */
+function staleLock(lock: string): string | null {
+  try {
+    const now = Date.now();
+    const mtime = statSync(lock).mtimeMs;
+    if (!(mtime > 0) || !(now - mtime > LOCK_STALE_MS)) return null;
+    const raw = readFileSync(lock, "utf8");
+    let at = NaN;
+    try {
+      const info = JSON.parse(raw) as { at?: unknown };
+      if (typeof info.at === "string") at = Date.parse(info.at);
+    } catch {
+      at = NaN; // 비었거나 형식이 다르면 mtime만으로 판정(쓰다 죽은 잠금)
+    }
+    if (Number.isFinite(at) && !(now - at > LOCK_STALE_MS)) return null;
+    return raw;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 오래된 잠금을 치운다. 바로 지우지 않고 고유 이름으로 옮긴 뒤 내용이 판정한 그 잠금인지 확인한다:
+ * 그 사이 다른 프로세스가 회수하고 새 잠금을 만들었으면 옮긴 것은 활성 잠금이므로 제자리에 되돌린다(이미 새 잠금이 있으면 두지 않는다).
+ */
+function reclaim(lock: string, raw: string): boolean {
+  const grave = `${lock}.${process.pid}.${randomBytes(4).toString("hex")}.stale`;
+  try {
+    renameSync(lock, grave);
+  } catch {
+    return false;
+  }
+  let moved = "";
+  try {
+    moved = readFileSync(grave, "utf8");
+  } catch {
+    moved = "";
+  }
+  if (moved === raw) {
+    try {
+      unlinkSync(grave);
+    } catch {
+      // 남은 .stale 파일은 잠금이 아니다
+    }
+    return true;
+  }
+  if (!existsSync(lock)) {
+    try {
+      renameSync(grave, lock);
+      return false;
+    } catch {
+      // 되돌리지 못함: 아래에서 지운다
+    }
+  }
+  try {
+    unlinkSync(grave);
+  } catch {
+    // 무시
+  }
+  return false;
+}
+
 function acquireLock(lock: string): void {
   const started = Date.now();
   let reclaimed = false;
@@ -229,18 +296,21 @@ function acquireLock(lock: string): void {
       }
       return;
     } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
-    }
-    try {
-      const age = Date.now() - statSync(lock).mtimeMs;
-      if (age > LOCK_STALE_MS) {
-        unlinkSync(lock);
-        if (!reclaimed) console.error("[asterbraid] 오래된 ledger 잠금을 회수했다");
-        reclaimed = true;
+      const code = (e as NodeJS.ErrnoException).code;
+      // Windows: 다른 프로세스가 방금 unlink한 잠금 파일이 삭제 대기로 남으면 open이 EPERM·EBUSY·EACCES를 낸다.
+      // writeAtomic의 rename 재시도와 같이 LOCK_WAIT_MS 안에서 기다린다. 넘기면 LedgerBusy(fail closed).
+      if (process.platform === "win32" && (code === "EPERM" || code === "EBUSY" || code === "EACCES")) {
+        if (Date.now() - started > LOCK_WAIT_MS) throw new LedgerBusy("ledger 잠금");
+        sleepSync(RETRY_MS);
         continue;
       }
-    } catch {
-      continue; // 그 사이 풀렸다
+      if (code !== "EEXIST") throw e;
+    }
+    const raw = staleLock(lock);
+    if (raw !== null && reclaim(lock, raw)) {
+      if (!reclaimed) console.error("[asterbraid] 오래된 ledger 잠금을 회수했다");
+      reclaimed = true;
+      continue;
     }
     if (Date.now() - started > LOCK_WAIT_MS) throw new LedgerBusy("ledger 잠금");
     sleepSync(RETRY_MS);

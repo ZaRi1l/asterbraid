@@ -79,7 +79,10 @@ function knownSecrets(p: ProjectState): string[] {
   return [p.managerToken, ...p.verifierTokens.values()].filter((t): t is string => typeof t === "string" && t.length > 0);
 }
 
-/** 응답의 모든 문자열에서 메모리에 든 토큰 값을 가린다(safeText의 모양 검사와 별개로, 값 그대로 대조). */
+/**
+ * 응답·ledger 문자열에서 메모리에 든 토큰 값을 가린다(safeText의 모양 검사와 별개로, 값 그대로 대조).
+ * 범위 밖: 토큰을 hex·base64 등으로 바꿔 되돌려 준 echo는 찾지 못한다(값 그대로의 부분 문자열만 대조).
+ */
 function redactKnown<T>(v: T, secrets: readonly string[]): T {
   if (secrets.length === 0) return v;
   const walk = (x: unknown): unknown => {
@@ -194,7 +197,8 @@ export function createBridge(deps: BridgeDeps = {}): HostHooks {
   function runtime(p: ProjectState): Runtime {
     return {
       p, now, liveGate, sdk: () => lastSdk, git: gitPort, policy: policyPort, log,
-      safeText: (s) => safeText(s, p.root),
+      // binding note·wake·job 요약 등 ledger·발송 문자열: 모양 검사(safeText) 뒤 메모리의 알려진 토큰 값 대조
+      safeText: (s) => redactKnown(safeText(s, p.root), knownSecrets(p)),
       core: (kind, call) => coreCall(p, kind, call),
     };
   }
@@ -295,7 +299,7 @@ export function createBridge(deps: BridgeDeps = {}): HostHooks {
       attach: p.attach,
       tmpDir: p.tmpDir,
       normPath,
-      safeText: (s) => safeText(s, p.root),
+      safeText: rt.safeText,
       ledger(): LedgerView {
         try {
           const l = readLedger(p.commonDir);
@@ -348,7 +352,7 @@ export function createBridge(deps: BridgeDeps = {}): HostHooks {
       opFinish(operationId, result) {
         updateLedger(p.commonDir, p.projectKey, (l) => {
           const rec = l.operations[operationId];
-          if (rec) l.operations[operationId] = { ...rec, result };
+          if (rec) l.operations[operationId] = { ...rec, result: redactKnown(result, knownSecrets(p)) };
         });
       },
       setPhase: (id, to, why, patch) => setPhase(rt, id, to, why, patch ?? {}),

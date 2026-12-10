@@ -78,7 +78,7 @@ test("LE-0 최초: 없음 → null, 첫 쓰기 revision 1·prev null, journal 1�
   }
 });
 
-test("LE-1 두 프로세스가 100회씩 updateLedger: 변조 오판 0, revision 200, journal 체인 연속, 손실 없음", async () => {
+test("LE-1 두 프로세스가 100회씩 updateLedger: 변조 오판 0, 잠금 회수 0, revision 200, journal 체인 연속, 손실 없음", async () => {
   const dir = tmpCommon();
   try {
     const [a, b] = await Promise.all([runChild(dir, "A", 100), runChild(dir, "B", 100)]);
@@ -87,6 +87,7 @@ test("LE-1 두 프로세스가 100회씩 updateLedger: 변조 오판 0, revision
       const j = JSON.parse(r.out.trim());
       assert.equal(j.tampered, 0, r.err);
       assert.equal(j.other, 0, r.err);
+      assert.ok(!r.err.includes("회수"), `경합 중 활성 잠금 회수: ${r.err}`);
     }
     const l = readLedger(dir)!;
     assert.equal(l.integrity.revision, 200);
@@ -334,6 +335,23 @@ test("LE-8 다른 프로세스가 잠금을 3초 쥔 동안 readLedger는 기다
     await holdLock(lock, 11000);
     assert.throws(() => readLedger(dir), LedgerBusy);
     await Promise.all(exits.splice(0));
+    assert.equal(readLedger(dir)!.integrity.revision, 1);
+  } finally {
+    cleanup(dir);
+  }
+});
+
+test("LE-4b mtime은 60초 지났지만 내용 at이 방금(활성 잠금) → 회수하지 않고 LedgerBusy, 잠금 그대로", () => {
+  const dir = tmpCommon();
+  try {
+    bump(dir, 1);
+    const { lock } = ledgerPaths(dir);
+    writeFileSync(lock, JSON.stringify({ pid: process.pid, at: new Date().toISOString() }));
+    const old = (Date.now() - 120_000) / 1000;
+    (fs as unknown as { utimesSync(p: string, a: number, m: number): void }).utimesSync(lock, old, old);
+    assert.throws(() => updateLedger(dir, projectKeyOf(dir), () => undefined), LedgerBusy);
+    assert.ok(existsSync(lock), "활성 잠금은 지우지 않는다");
+    unlinkSync(lock);
     assert.equal(readLedger(dir)!.integrity.revision, 1);
   } finally {
     cleanup(dir);

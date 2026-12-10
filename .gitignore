@@ -1,0 +1,9 @@
+.claude/settings.local.json
+.claude/worktrees/
+.playwright-cli/
+.claude/asterbraid.backup/
+__pycache__/
+.no-pycache/
+node_modules/
+dist/
+*.tsbuildinfo

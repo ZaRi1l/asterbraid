@@ -1,0 +1,20 @@
+{
+    "_comment": "개발용 검증 설정. tests/run_all.py가 단계별 필수 Python/TS/plugin suite를 실행한다. .md는 제외하지 않는다(제품 역할 MD 변경도 검증). 키 설명은 .claude/skills/asterbraid-bootstrap/SKILL.md.",
+    "test_command": ["{python}", "tests/run_all.py"],
+    "test_env": {"PYTHONDONTWRITEBYTECODE": "1", "PYTHONPYCACHEPREFIX": ".no-pycache"},
+    "python_candidates": [".venv/Scripts/python.exe", ".venv/bin/python"],
+    "relevant_prefixes": ["asterbraid/", "integrations/", "tests/"],
+    "relevant_suffixes": [".py", ".ts", ".tsx", ".mts", ".cts", ".js", ".mjs", ".cjs", ".json"],
+    "relevant_files": ["package.json", "package-lock.json", "tsconfig.json", "pyproject.toml"],
+    "ignored_prefixes": [".claude/", "docs/"],
+    "ignored_suffixes": [".pyc"],
+    "base_refs": ["main", "master", "origin/HEAD"],
+    "timeout_s": 240,
+    "success_pattern": "^DEV-TESTS PASS\\b",
+    "blocked_patterns": [
+        "^DEV-TESTS BLOCKED\\b",
+        "^ModuleNotFoundError: No module named",
+        "^(?:\\w+\\.)*MemoryError\\b"
+    ],
+    "preflight": []
+}

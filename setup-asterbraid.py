@@ -94,7 +94,8 @@ def is_link(p: Path) -> bool:
 
 
 def is_template_repo(p: Path) -> bool:
-    return (p / "asterbraid" / "asterbraid.py").is_file() and (p / ".claude" / "hooks" / "sched.py").is_file()
+    """원본 템플릿 저장소 모양(harness-templates, 이 저장소): 루트의 asterbraid/ 아래 설치기나 훅이 있다."""
+    return (p / "asterbraid" / "asterbraid.py").exists() or (p / "asterbraid" / ".claude" / "hooks" / "sched.py").exists()
 
 
 def check_path(raw: str) -> Path:

@@ -225,17 +225,35 @@ class SetupWizardTest(unittest.TestCase):
         for target in (REPO, REPO / "tests"):
             self.assertEqual(wizard("--target", str(target), "--yes").returncode, 2)
 
+    def template_repo(self, name: str, files) -> Path:
+        """A clean Git repository shaped like the original harness-templates (hooks only under asterbraid/)."""
+        t = self.tmp / name
+        for rel in files:
+            (t / rel).parent.mkdir(parents=True, exist_ok=True)
+            (t / rel).write_text("", encoding="utf-8")
+        self.assertEqual(git(t, "init", "-b", "main").returncode, 0)
+        git(t, "add", "-A")
+        self.assertEqual(git(t, "commit", "-m", "template").returncode, 0)
+        self.assertEqual(git(t, "status", "--porcelain").stdout, "")
+        return t
+
     def test_template_repo_pattern_refused(self):
-        t = self.tmp / "harness-templates"
-        (t / "asterbraid").mkdir(parents=True)
-        (t / "asterbraid" / "asterbraid.py").write_text("", encoding="utf-8")
-        (t / ".claude" / "hooks").mkdir(parents=True)
-        (t / ".claude" / "hooks" / "sched.py").write_text("", encoding="utf-8")
-        for target in (t, t / "sub"):
-            proc = wizard("--target", str(target), "--yes")
-            self.assertRefused(proc, "원본 템플릿")
-        self.assertFalse((t / "sub").exists())
-        self.assertFalse((t / ".git").exists())
+        shapes = {
+            "harness-templates": ("asterbraid/asterbraid.py", "asterbraid/.claude/hooks/sched.py"),
+            "설치기만": ("asterbraid/asterbraid.py",),
+            "훅만": ("asterbraid/.claude/hooks/sched.py",),
+        }
+        for name, files in shapes.items():
+            t = self.template_repo(name, files)
+            head = git(t, "rev-parse", "HEAD").stdout
+            for target in (t, t / "asterbraid", t / "sub"):
+                proc = wizard("--target", str(target), "--yes", "--no-agy", "--no-web")
+                self.assertRefused(proc, "원본 템플릿")
+            self.assertFalse((t / "sub").exists())
+            self.assertFalse((t / ".claude").exists())
+            self.assertFalse((t / LOCK).exists())
+            self.assertEqual(branch(t), "main")
+            self.assertEqual(git(t, "rev-parse", "HEAD").stdout, head)
 
     def test_home_and_drive_root_refused(self):
         self.assertRefused(wizard("--target", str(Path.home()), "--yes"), "홈 폴더")

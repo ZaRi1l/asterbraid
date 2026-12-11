@@ -2,7 +2,7 @@
 // 실제 Paseo·claude·agy·codex를 띄우지 않는다. 사람(사용자 세션·결정 답)과 에이전트(구현자 커밋·검증 판정)는 시험이 흉내 낸다.
 // 검사: 경로 겹침·forbid·deps·슬롯 초과 거부, 두 구현자 병렬, high-risk 2 verifier, 승인 hold(start·merge),
 //       verify 실패 → RETRY → 다른 SHA 재제출 → PASS → 통합. 각 거부·전이는 Core가 정하고 bridge는 그대로 전한다.
-// 시간: 시나리오마다 자기 임시 저장소·bridge를 만들고 세 시나리오를 함께 돌린다(Promise.allSettled). Core·git 호출이 대부분이다.
+// 시간: 시나리오마다 자기 임시 저장소·bridge를 만들고 세 시나리오를 차례로 돌린다(아래 for 주석). Core·git 호출이 대부분이다.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -456,19 +456,9 @@ const SCENARIOS: Scenario[] = [
     } },
 ];
 
-// 세 시나리오는 저장소·bridge가 따로라 함께 돌린다(벽시계 시간을 줄인다). 하나라도 실패하면 이름과 사유를 모두 적고 실패한다.
-test("L3 안전 시험: 거부(deps·겹침·forbid·slot)·병렬 구현·high 2 verifier·승인 hold·실패 재작업 통합(실제 Core·git·fake-sdk)", { timeout: 420000 }, async (t) => {
-  const started = Date.now();
-  const results = await Promise.allSettled(SCENARIOS.map(async (s) => {
-    const t0 = Date.now();
-    await scenario(s.tag, s.body);
-    t.diagnostic(`PASS ${s.name} (${Date.now() - t0}ms)`);
-  }));
-  const failed = results.map((r, i) => ({ r, s: SCENARIOS[i] })).filter((x) => x.r.status === "rejected");
-  for (const { r, s } of failed) t.diagnostic(`FAIL ${s.name}: ${String((r as PromiseRejectedResult).reason?.stack ?? (r as PromiseRejectedResult).reason)}`);
-  t.diagnostic(`L3 합계 ${Date.now() - started}ms`);
-  if (failed.length) {
-    const first = (failed[0].r as PromiseRejectedResult).reason;
-    throw new Error(`L3 시나리오 실패 ${failed.length}/${SCENARIOS.length}: ${failed.map((x) => x.s.name.split(" ")[0]).join(", ")}\n${String(first?.stack ?? first)}`);
-  }
-});
+// 세 시나리오는 차례로 돈다(파일 안 top-level test는 순차). 함께 돌리면 부하가 클 때 attach 소비가 제품 기본
+// ATTACH_TIMEOUT_MS(25s) 안에 끝나지 못해 "attach 거부: 시간 초과"가 났다(M4-SAFETY attempt 1 통합 실패).
+// BridgeDeps에는 attach 시간 한도를 줄 자리가 없어 제품 기본값 그대로 쓴다. timeout은 시험 자체의 한도만 넉넉히 둔다.
+for (const s of SCENARIOS) {
+  test(s.name, { timeout: 600000 }, () => scenario(s.tag, s.body));
+}

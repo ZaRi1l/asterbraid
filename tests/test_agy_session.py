@@ -599,6 +599,25 @@ class SessionCapabilityLabelTest(unittest.TestCase):
         self.assertIn({"kind": "modified", "path": ".agents/asterbraid/hook.py"}, data["install"]["problems"])
         self.assertEqual([c["label"] for c in data["capabilities"]], ["미지원(표를 읽지 못함)"])
 
+    def test_agy_session_web_dashboard_line(self):  # WEB-LAUNCH: one start-banner line about ab-web
+        p = Project(self)
+        rc, _, err, calls = p.run([])
+        self.assertEqual((rc, len(calls)), (0, 1), err)
+        lines = [line for line in err.splitlines() if "웹 관제" in line]
+        self.assertEqual(lines, ['[ab-agy] 웹 관제: ab-web이 없다. 설치: uv run --no-project python '
+                                 '<AsterBraid 폴더>\\integrations\\web\\launcher.py install --target "{}"'.format(p.root)])
+        for name in ("ab-web.cmd", "ab-web"):
+            (p.root / name).write_bytes(b"x\n")
+        rc, out, err, calls = p.run([])
+        self.assertEqual((rc, len(calls)), (0, 1), err)
+        self.assertEqual([line for line in err.splitlines() if "웹 관제" in line],
+                         ["[ab-agy] 웹 관제: 프로젝트 폴더에서 ab-web (브라우저, 127.0.0.1)"])
+        self.assertNotIn(TOKEN, out + err)
+        # dry-run output is unchanged (JSON only).
+        rc, out, err, _ = p.run(["--dry-run"])
+        self.assertEqual(set(json.loads(out)), {"owner", "would", "argv", "effort_label"})
+        self.assertNotIn("웹 관제", out + err)
+
 
 class SessionSubprocessTest(unittest.TestCase):
     def test_agy_never_invoked(self):

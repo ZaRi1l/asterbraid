@@ -478,6 +478,38 @@ class RuleTests(unittest.TestCase):
             hit = rules.match_command(cmd)
             self.assertTrue(hit is None or hit[1].id != "R-PUSH", cmd)
 
+    def test_agy_hook_command_arg_keys(self):
+        """run_command 명령 키는 대소문자 무시(CommandLine·commandLine·command·Command·cmd), 없으면 유일한 문자열 인자."""
+        root = tmpdir()
+
+        def decide(args):
+            return hook.decide_pretool({"toolCall": {"name": "run_command", "args": args}}, root, {})
+
+        for key in ("CommandLine", "commandLine", "commandline", "command", "Command", "cmd", "CMD"):
+            with self.subTest(key=key):
+                self.assertEqual(decide({key: "git status", "WaitMsBeforeAsync": 0}), {})
+                self.assertEqual(decide({key: "git push", "Cwd": "x"})["decision"], "deny")
+        self.assertEqual(decide({"Other": "git push", "WaitMsBeforeAsync": 5})["decision"], "deny")
+        self.assertEqual(decide({"Other": "git status"}), {})
+        for args in ({}, {"a": "git status", "b": "x"}, {"n": 1}, {"CommandLine": 3, "x": "git status"}):
+            with self.subTest(args=args):
+                with self.assertRaises(hook.InputError):
+                    decide(args)
+
+    def test_agy_hook_internal_error_lists_key_names_only(self):
+        """내부 오류 사유에 인자 키 이름만(값 없음), toolCall이 없으면 최상위 키 이름을 붙인다."""
+        root = tmpdir()
+        secret = "s3cr3t-value"
+        data = json.dumps({"toolCall": {"name": "run_command", "args": {"zeta": secret, "Alpha": secret}}}).encode()
+        out = hook.handle("pretool", data, {}, root=root)
+        self.assertEqual(out["decision"], "deny")
+        self.assertIn("keys=[Alpha,zeta]", out["reason"])
+        self.assertNotIn(secret, out["reason"])
+        out = hook.handle("pretool", json.dumps({"tool": secret, "cwd": secret}).encode(), {}, root=root)
+        self.assertEqual(out["decision"], "deny")
+        self.assertIn("event-keys=[cwd,tool]", out["reason"])
+        self.assertNotIn(secret, out["reason"])
+
     def test_agy_hook_read_arg_keys(self):
         """read 계열 인자 키(AbsolutePath·TargetFile·FilePath·path·file_path·모르는 키)와 맨 파일 이름도 검사한다."""
         root = tmpdir()

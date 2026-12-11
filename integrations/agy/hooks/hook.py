@@ -102,9 +102,52 @@ def _write_atomic(path: Path, obj: dict) -> None:
 
 # ---------- PreToolUse ----------
 
-def internal_pretool(exc_name: str) -> dict:
+def internal_pretool(exc_name: str, shape: str = "") -> dict:
     return {"decision": "deny",
-            "reason": f"AsterBraid(agy) 훅 내부 오류로 막았다({exc_name}). install.py check로 설치를 확인한다"}
+            "reason": f"AsterBraid(agy) 훅 내부 오류로 막았다({exc_name}){shape}. install.py check로 설치를 확인한다"}
+
+
+def _key_names(obj) -> str:
+    """키 이름만(값은 절대 넣지 않는다), 정렬, 최대 20개·각 40자."""
+    names = sorted(str(k)[:40] for k in obj)[:20]
+    return "[" + ",".join(names) + "]"
+
+
+def input_shape(event) -> str:
+    """진단용: 내부 오류 사유에 붙일 입력 모양(키 이름만)."""
+    try:
+        if not isinstance(event, dict):
+            return ""
+        tool_call = event.get("toolCall")
+        if not isinstance(tool_call, dict):
+            return " event-keys=" + _key_names(event)
+        args = tool_call.get("args")
+        if not isinstance(args, dict):
+            return " toolCall-keys=" + _key_names(tool_call)
+        return " keys=" + _key_names(args)
+    except BaseException:  # noqa: BLE001
+        return ""
+
+
+_COMMAND_KEYS = ("commandline", "command", "cmd")
+
+
+def command_of(args: dict) -> str:
+    """run_command 명령 문자열. 알려진 키(대소문자 무시)가 먼저, 없으면 문자열 인자가 정확히 하나일 때 그것."""
+    lowered = {}
+    for k, v in args.items():
+        if isinstance(k, str):
+            lowered.setdefault(k.lower(), v)
+    for key in _COMMAND_KEYS:
+        if key in lowered:
+            cmd = lowered[key]
+            if not isinstance(cmd, str):
+                raise InputError("명령 문자열이 없다")
+            return cmd
+    strings = [v for v in args.values() if isinstance(v, str)]
+    if len(strings) == 1:
+        return strings[0]
+    raise InputError("명령 문자열이 없다")
 
 
 def _base(event: dict, root: Path) -> Path:
@@ -143,12 +186,7 @@ def decide_pretool(event: dict, root: Path, environ) -> dict:
     if not isinstance(name, str) or not isinstance(args, dict):
         raise InputError("toolCall.name·args 형식이 아니다")
     if name.lower() == "run_command":
-        cmd = args.get("CommandLine")
-        if cmd is None:
-            cmd = args.get("command")
-        if not isinstance(cmd, str):
-            raise InputError("명령 문자열이 없다")
-        hit = agy_rules.match_command(cmd)
+        hit = agy_rules.match_command(command_of(args))
     else:
         hit = agy_rules.match_file(name, agy_rules.extract_paths(args, _base(event, root)), root)
     return _verdict(hit)
@@ -357,11 +395,12 @@ def decide_stop(event: dict, root: Path, environ, now: datetime, run_core=None, 
 
 def handle(event_name: str, data, environ, root=None, now=None, run_core=None, read_file=None) -> dict:
     if event_name == "pretool":
+        event = None
         try:
             event = parse_input(data)
             return _checked_pretool(decide_pretool(event, root or find_root(environ), environ))
         except BaseException as exc:  # noqa: BLE001
-            return internal_pretool(type(exc).__name__)
+            return internal_pretool(type(exc).__name__, input_shape(event))
     if event_name == "stop":
         try:
             root = root or find_root(environ)

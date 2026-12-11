@@ -9,6 +9,7 @@
 - [확인] N-AGYFIX2 통합: 0d6f8f5 (0307b9b, 전체 테스트 597 PASS, verifier 2/2 PASS, live 결과 문서·capabilities 3개 supported 반영).
 - README에 설치 마법사 절 추가.
 - 푸시: `integration`과 `main`(fast-forward, `integration:main`). 결과는 이 줄 아래 '푸시 결과'에 적는다.
+- 푸시 결과: [확인] 미실행. 18:25·19:16 두 번 모두 권한 분류기가 거부("Stage 2 classifier error"). 규칙대로 우회하지 않고 멈춤. 사용자가 실행: `git push origin integration`, `git push origin integration:main`(origin/main은 integration의 조상 — fast-forward 확인됨 19:16).
 - 남은 일: N-DESIGN 설계 문서 개정(`tools` 허용·no-match allow·hooks.json 레이아웃), run_command 폴백 강화(verifier 메모), Stop 훅 실제 실행 live 확인, `--settings` 효력·L-2/L-4~L-8/L-11, W-2, v0.1.1 태그 여부(사용자).
 - 되돌릴 것(사용자): `git update-index --no-skip-worktree .claude/settings.json` 후 `git checkout -- .claude/settings.json`(푸시 deny 복구).
 

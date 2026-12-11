@@ -3,23 +3,22 @@
 ## 남은 일
 | 항목 | 상태 | 담당 | 비고 |
 |---|---|---|---|
-| V0.1 (M1 → N agy 단독판 → W 웹 관제 → M2~M5 Paseo) | 진행 중 | manager | [계획](design/2026-12-10-1547-M0-PLAN.md), [ADR-0010](../adr/0010-agy-native-first.md) |
-| M1 남은 것: M1-CLOSE(게이트: full·py3.8·Claude smoke·AB 추적) | 진행 중 | manager | 통합 완료: IMPORT·EFFORT·HARNESS·OWN·PUB·EVID |
-| N agy 단독판 | 코드·게이트 완료, live 전부 BLOCKED(계정) | 사용자 | 통합 완료: HOOKS·OVERLAY·CAPS·AGYFIX, [N-CLOSE](research/n-gate/2026-12-11-0351-N-CLOSE.md), [사용자 문서](../user/agy-standalone.md) |
-| W 웹 관제 | 게이트 완료, TTY 확인 2건 BLOCKED(USER) | 사용자 | [W-CLOSE](research/w-gate/2026-12-11-0258-W-CLOSE.md), [사용자 문서](../user/web-dashboard.md) |
-| M2 Paseo(Claude-only): DISPATCH(4차 구현) → LIVE(사용자), M4-SAFETY, M5, V01-GATE | 진행 중 | manager | 통합 완료: SCAFFOLD·RUNNER·GITSAFE·TOOLS2·ATTACH. [M2 설계](design/2026-12-10-1714-M2-DESIGN.md) + [개정 2](design/2026-12-10-2313-M2-DESIGN-REV2.md), D-49(EVID 먼저) |
-| M2-DESIGN2 작업이 READY에 멈춤 | 사용자 확인 | 사용자 | 문서는 커밋됨(212c397). 앞선 `done --notes`에 파일 아닌 문자열을 넣어 `done --close`가 거부됨(우회 안 함) |
-| D-40 verify timeout_s 240→900 | 사용자 답 대기 | 사용자 | `.claude/` 수정이라 위임 밖. 그동안 통합은 VERIFY_TIMEOUT=900 재검증으로 진행 |
-| V0.2 결정 U2-1~U2-9 | 사용자 답 대기 | 사용자 | [V02-PLAN](research/v02-plan/2026-12-11-0542-V02-PLAN.md) §4 |
-| Q2 추가 devDependency, M2-LIVE 예산 원장 `budget init`(TTY) | 사용자 답 대기 | 사용자 | M2 설계 |
-| `D:\abpoc-m3\abpoc-a66126d2` 잔여 fixture 삭제 | 사용자 | 사용자 | 안전 검사가 삭제 거부 |
-| U-P1~U-P8 (TS 설치, M2 UI 해석, M3 BLOCKED 시 범위, Codex OS 격리, full 재사용·예산, design 슬롯, W 미리보기) | 위임으로 추천안 채택(D-28) | manager | 계획 §13 |
-| agy live 실험 | 사용자 있을 때만 | 사용자 | 계정 정지·OmniRoute 확인 먼저 ([위험 검토](research/2026-12-10-1545-AGY-TOS-RISK.md)) |
-| V0.1 출시, V0.2 계획 승인 | V01-GATE·V02-PLAN 뒤 | 사용자 | D-23 |
+| V0.1 (M1 → N agy 단독판 → W 웹 관제 → M2·M4 Paseo 결정론) | **게이트 완료, 로컬 태그 `v0.1.0`(7335107 뒤 문서 커밋)**. 출시 승인: 사용자 2026-12-11 | manager | [V01-GATE](research/v01-gate/2026-12-11-1015-V01-GATE.md), [출시 노트](../user/v0.1-release-notes.md) |
+| push(`integration`, 태그 `v0.1.0`)·`main` 반영 | 사용자 | 사용자 | 에이전트는 push하지 않는다 |
+| 수동 확인: agy L-0~L-11, M2-LIVE, M5, 웹 TTY 2건 | BLOCKED(USER) | 사용자 | [체크리스트 HTML](../user/v0.1-manual-checklist.html). agy는 `D:\personal\tmp\e2e-agy`(저장소 밖)에서 |
+| AB-031 3자 혼합 E2E | V0.2 이후로 미룸(D-51, 위임 추천안 A) | manager | V01-GATE §8.1 |
+| M2-LIVE 예산 원장(`tests/live/budget.py` 없음) | 사용자 결정 대기 | 사용자 | V01-GATE §7 |
+| V0.2 (Antigravity로 개발 전환, hardening 23항목) | 다음 | manager/사용자 | [V02-PLAN](research/v02-plan/2026-12-11-0542-V02-PLAN.md), D-50 |
+| V0.2 첫 작업 후보: 개발 verify 훅 290s 한도 vs fast 11~20분 | 계획(sched note) | manager | 훅용·통합용 테스트 명령 분리, SubagentStop이 PASS 보고서를 덮어쓰지 않게. `.claude/` 변경은 사용자 승인 |
+| D-40 verify timeout_s | 적용됨(240→900→290, 8c65b1d·a4291f2) | 사용자 | 훅 자체 한도 300초. 통합은 `VERIFY_TIMEOUT=1500` |
 
 ## 문서
 | 파일 | 종류 | 상태 |
 |---|---|---|
+| [research/v01-gate/2026-12-11-1015-V01-GATE.md](research/v01-gate/2026-12-11-1015-V01-GATE.md) | V0.1 출시 게이트 증거 | 현행 |
+| [research/m1-gate/2026-12-11-0733-M1-CLOSE.md](research/m1-gate/2026-12-11-0733-M1-CLOSE.md) | M1 게이트 증거 | 현행 |
+| [reports/2026-12-11-0830-OVERNIGHT.md](reports/2026-12-11-0830-OVERNIGHT.md) | 밤사이 진행 보고 | 현행 |
+| [../user/v0.1-release-notes.md](../user/v0.1-release-notes.md), [../user/migration.md](../user/migration.md), [../user/v0.1-manual-checklist.html](../user/v0.1-manual-checklist.html) | V0.1 사용자 문서 | 현행 |
 | [research/v02-plan/2026-12-11-0542-V02-PLAN.md](research/v02-plan/2026-12-11-0542-V02-PLAN.md) | V0.2 계획·후속 hardening 23항목 | 현행 |
 | [research/n-gate/2026-12-11-0351-N-CLOSE.md](research/n-gate/2026-12-11-0351-N-CLOSE.md) | V0.1-n 게이트 증거 | 현행 |
 | [research/w-gate/2026-12-11-0258-W-CLOSE.md](research/w-gate/2026-12-11-0258-W-CLOSE.md) | V0.1-w 게이트 증거 | 현행 |

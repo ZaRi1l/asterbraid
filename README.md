@@ -39,8 +39,9 @@ uv run --no-project python <이 저장소>\asterbraid\asterbraid.py check   <프
 # 2. manager 실행(프로젝트 폴더, Claude Code)
 claude --agent manager
 
-# 3. 웹 관제(선택) — 변경은 Windows Terminal/PowerShell에서
-uv run --no-project python <이 저장소>\integrations\web\server.py --project <프로젝트 폴더>
+# 3. 웹 관제(선택) — 한 번 ab-web을 만들고, 그다음은 프로젝트 폴더에서 ab-web(변경은 Windows Terminal/PowerShell에서)
+uv run --no-project python <이 저장소>\integrations\web\launcher.py install --target <프로젝트 폴더>
+.\ab-web.cmd                            # 프로젝트 폴더(cmd에서는 ab-web). 옵션은 그대로 넘어간다(예: --read-only)
 
 # 4. agy 단독판(선택, 실험) — 하네스를 먼저 설치한 프로젝트에
 uv run --no-project --offline python <이 저장소>\integrations\agy\install.py install --target <프로젝트 폴더>

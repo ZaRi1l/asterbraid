@@ -12,6 +12,19 @@ AsterBraid 작업 현황을 브라우저에서 보고, 승인·결정 같은 사
 uv run --no-project python integrations/web/server.py --project <AsterBraid를 쓰는 프로젝트 폴더>
 ```
 
+**ab-web으로 짧게 켜기.** 한 번 아래 명령으로 프로젝트 루트에 `ab-web.cmd`(Windows)·`ab-web`(sh)를 만들면, 그다음은 프로젝트 폴더에서 `ab-web`(PowerShell은 `.\ab-web.cmd`, Git Bash는 `./ab-web`)만 치면 된다. 뒤에 붙인 옵션은 server.py로 그대로 넘어간다(예: `ab-web --read-only`). agy 단독판 `install.py install`도 같이 만든다.
+
+```
+uv run --no-project python <AsterBraid 저장소>\integrations\web\launcher.py install   --target <프로젝트 폴더>
+uv run --no-project python <AsterBraid 저장소>\integrations\web\launcher.py check     --target <프로젝트 폴더>
+uv run --no-project python <AsterBraid 저장소>\integrations\web\launcher.py uninstall --target <프로젝트 폴더>
+```
+
+- 두 파일에는 이 PC의 server.py와 프로젝트 절대 경로가 들어간다(로컬 전용). `.git/info/exclude`의 표시 블록으로 Git에서 숨기고, 커밋하지 않는다.
+- 거부(아무것도 쓰지 않음): Git 메인 체크아웃의 루트가 아님, 경로에 `"` `%` `$` `` ` `` `!` `^` `&` `|` `<` `>`·줄바꿈, 같은 이름의 다른 파일(직접 만든 것, Git이 추적하는 것), 링크·junction. 공백·한글 경로는 괜찮다.
+- `check` 종료 코드: 0 정상 / 1 다시 설치 필요(`missing`, `modified` 손으로 바뀜, `moved` 경로 바뀜, `tracked`, `exclude`) / 2 대상 아님. 폴더를 옮겼으면 `install`을 다시 한다.
+- `uninstall`은 ab-web이 만든 그대로인 파일과 표시 블록만 지운다. 손으로 바꾼 파일은 `kept`로 알려 주고 남긴다.
+
 1. 터미널에 `접속 주소(한 번만 쓸 수 있다): http://127.0.0.1:…/login?t=…`가 나온다. 이 주소를 브라우저에 붙여 넣는다. 서버가 브라우저를 대신 열어 주지 않는다.
 2. 변경 가능 모드라면 시작할 때 터미널이 `확인 코드 …를 입력한다` 하고 묻는다. 화면의 코드를 터미널에 그대로 친다(120초 안). 이것이 "사람이 직접 한다"는 증명이다.
 3. 주소는 한 번만 쓸 수 있다. 브라우저를 하나 더 쓰려면 서버 터미널에서 Enter를 누르면 새 주소가 나온다.

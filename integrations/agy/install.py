@@ -8,7 +8,7 @@ Contract: docs/asterbraid/design/2026-12-10-1645-N-DESIGN.md §5.2.
   install.py uninstall --target DIR
 
 Writes only files under <target>/.agents/ (the OWNED list) and one marked block in
-<target>/.git/info/exclude. Never touches .claude/, CLAUDE.md, AGENTS.md, GEMINI.md, the user's home,
+<target>/.git/info/exclude, plus ab-web(.cmd) and its own exclude block through integrations/web/launcher.py. Never touches .claude/, CLAUDE.md, AGENTS.md, GEMINI.md, the user's home,
 and never runs agy, git add or git commit. Installed files are machine-local (absolute paths) and are
 hidden from git by the exclude block instead of being committed.
 Exit codes: install/uninstall 0 ok, 2 refused. check 0 ok, 1 reinstall needed, 2 not a target/error.
@@ -39,6 +39,20 @@ def _load_build():
 
 
 build = _load_build()
+
+
+def _load_web_launcher():
+    """integrations/web/launcher.py next to this folder (ab-web), or None when it is not there."""
+    path = HERE.parent / "web" / "launcher.py"
+    if not path.is_file():
+        return None
+    spec = importlib.util.spec_from_file_location("asterbraid_web_launcher", str(path))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+web = _load_web_launcher()
 
 TOOL = "install"
 ASTERBRAID_DIR = ".agents/asterbraid"
@@ -360,7 +374,7 @@ def _write_all(root: Path, writes: list) -> None:
             done.append((path, _read_or_none(path)))
             _make_dirs(path.parent, created)
             _atomic_write(path, data)
-            if path.name == "ab-agy" and os.name != "nt":
+            if path.name in ("ab-agy", "ab-web") and os.name != "nt":
                 os.chmod(str(path), 0o755)
     except OSError:
         for path, old in reversed(done):
@@ -371,6 +385,38 @@ def _write_all(root: Path, writes: list) -> None:
             except OSError:
                 pass
         raise
+
+
+# ---------------------------------------------------------------- ab-web (integrations/web/launcher.py)
+
+def _web_plan(root: Path, exclude_data):
+    """ab-web files to write and the exclude with both blocks. A launcher refusal refuses the install."""
+    if web is None:
+        raise Refused("웹 관제 launcher가 없다: integrations/web/launcher.py")
+    try:
+        web.resolve_target(root)
+        return web.plan_install(root, exclude_data)
+    except web.Refused as e:
+        raise Refused("ab-web: {}".format(e))
+
+
+def _web_check(root: Path) -> dict:
+    if web is None:
+        return {"ok": False, "error": "웹 관제 launcher가 없다: integrations/web/launcher.py"}
+    try:
+        web.resolve_target(root)
+        return web.do_check(root)[1]
+    except web.Refused as e:
+        return {"ok": False, "error": str(e)}
+
+
+def _web_uninstall(root: Path) -> dict:
+    if web is None:
+        return {"error": "웹 관제 launcher가 없다: integrations/web/launcher.py"}
+    try:
+        return web.do_uninstall(root)
+    except web.Refused as e:
+        return {"error": str(e)}
 
 
 # ---------------------------------------------------------------- actions
@@ -437,6 +483,7 @@ def do_install(root: Path, source: Path) -> dict:
         new_exclude = exclude_with_block(old_exclude)
     except ExcludeError as e:
         raise Refused("{}: {}".format(e, EXCLUDE_REL))
+    web_writes, new_exclude = _web_plan(root, new_exclude)
     new_manifest = manifest_bytes(root, files, build.source_hashes(root))
 
     writes, installed = [], []
@@ -444,6 +491,8 @@ def do_install(root: Path, source: Path) -> dict:
         if _read_or_none(_path(root, rel)) != data:
             writes.append((_path(root, rel), data))
             installed.append(rel)
+    for rel, data in web_writes.items():
+        writes.append((_path(root, rel), data))
     if new_exclude != old_exclude:
         writes.append((exclude_path, new_exclude))
     if _read_or_none(_path(root, MANIFEST)) != new_manifest:
@@ -454,7 +503,8 @@ def do_install(root: Path, source: Path) -> dict:
     except OSError as e:
         raise Refused("설치 실패(되돌림): {}".format(type(e).__name__ + (": " + str(e) if str(e) else "")))
     return {"installed": installed, "unchanged": len(OWNED) - len(installed), "root": str(root),
-            "next": NEXT_HINT}
+            "next": NEXT_HINT, "web": {"installed": list(web_writes),
+                                       "unchanged": len(web.FILES) - len(web_writes)}}
 
 
 def do_check(root: Path):
@@ -463,9 +513,9 @@ def do_check(root: Path):
     try:
         manifest = read_manifest(root)
     except Refused:
-        return 1, {"ok": False, "problems": [{"kind": "modified", "path": MANIFEST}]}
+        return 1, {"ok": False, "problems": [{"kind": "modified", "path": MANIFEST}], "web": _web_check(root)}
     if manifest is None:
-        return 1, {"ok": False, "problems": ["설치되지 않았다"]}
+        return 1, {"ok": False, "problems": ["설치되지 않았다"], "web": _web_check(root)}
     problems = []
     if _norm(manifest["root"]) != _norm(root):
         problems.append({"kind": "root-moved", "path": MANIFEST})
@@ -483,7 +533,9 @@ def do_check(root: Path):
             problems.append({"kind": "stale", "path": rel})
     if not exclude_ok(_read_or_none(_path(root, EXCLUDE_REL))):
         problems.append({"kind": "exclude", "path": EXCLUDE_REL})
-    return (0 if not problems else 1), {"ok": not problems, "problems": problems}
+    web_report = _web_check(root)
+    ok = not problems and web_report["ok"]
+    return (0 if ok else 1), {"ok": ok, "problems": problems, "web": web_report}
 
 
 def do_uninstall(root: Path) -> dict:
@@ -522,13 +574,14 @@ def do_uninstall(root: Path) -> dict:
         removed.append(MANIFEST)
     if new_exclude is not None and new_exclude != old_exclude:
         _atomic_write(exclude_path, new_exclude)
+    web_result = _web_uninstall(root)
     shutil.rmtree(str(_path(root, AGY_STATE_DIR)), ignore_errors=True)
     for rel in (ASTERBRAID_DIR, build.AGENTS_DIR, ".agents/rules", ".agents"):
         try:
             _path(root, rel).rmdir()  # only succeeds when empty
         except OSError:
             pass
-    return {"removed": removed, "kept": kept}
+    return {"removed": removed, "kept": kept, "web": web_result}
 
 
 def _refuse(message: str) -> int:

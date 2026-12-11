@@ -493,6 +493,17 @@ def preflight(a, root: Path, environ, isatty, which):
     return agy, mod, rows
 
 
+WEB_LINE = "[ab-agy] 웹 관제: 프로젝트 폴더에서 ab-web (브라우저, 127.0.0.1)"
+WEB_INSTALL_LINE = ("[ab-agy] 웹 관제: ab-web이 없다. 설치: uv run --no-project python "
+                    "<AsterBraid 폴더>\\integrations\\web\\launcher.py install --target \"{}\"")
+
+
+def web_line(root: Path) -> str:
+    """One start-banner line: how to open the web dashboard, or how to install ab-web."""
+    launcher = root / ("ab-web.cmd" if os.name == "nt" else "ab-web")
+    return WEB_LINE if launcher.is_file() else WEB_INSTALL_LINE.format(root)
+
+
 def effort_line(effort, label: str) -> str:
     return "[ab-agy] 세션 effort: {} — capability session-effort: {}".format(effort or "agy 기본", label)
 
@@ -510,6 +521,7 @@ def cmd_start(a, root, environ, runner, isatty, which) -> int:
     env = agy_env(environ, fence, token)
     _err("[ab-agy] 실행: {}".format(" ".join(argv)))
     _err(effort_line(a.effort, label))
+    _err(web_line(root))
     rc = spawn_agy(runner, argv, root, env)
     _err("[ab-agy] 소유권은 native-agy로 남아 있다. Claude로 돌아가려면 진행 중 작업의 인계 노트를 남긴 뒤 ab-agy release")
     return rc

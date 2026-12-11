@@ -284,6 +284,13 @@ class AgyOverlayTest(OverlayTestBase):
         for data in first.values():
             self.assertNotIn(str(self.tmp).encode("utf-8"), data)
 
+    def test_agy_overlay_manager_web_dashboard_line(self):  # WEB-LAUNCH: the template line reaches agy
+        line = "세션 첫 응답에 웹 관제 안내 한 줄: 프로젝트 루트에 `ab-web.cmd`가 있으면 `웹 관제: 프로젝트 폴더에서 ab-web (브라우저, 127.0.0.1)`"
+        self.assertIn(line, (TEMPLATE_CLAUDE / "agents" / "manager.md").read_text(encoding="utf-8"))
+        text = self.build_all()["{}/manager.md".format(build.AGENTS_DIR)].decode("utf-8")
+        self.assertIn(line, text)
+        self.assertIn("integrations/web/launcher.py install --target <프로젝트>", text)
+
 
 if __name__ == "__main__":
     unittest.main()

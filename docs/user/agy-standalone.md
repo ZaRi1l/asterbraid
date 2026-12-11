@@ -20,6 +20,7 @@ uv run --no-project --offline python <AsterBraid 저장소>\integrations\agy\ins
 ```
 
 - 설치되는 것(로컬 전용, 커밋하지 않는다): `.agents/agents/` 역할 7개, `.agents/rules/asterbraid.md`, `.agents/hooks.json`, `.agents/asterbraid/`(훅·`ab.py`·`ab-agy.cmd`·`ab-agy`·`session.py`·`manifest.json` 등), 그리고 `.git/info/exclude`의 표시 블록(위 파일을 Git에서 숨긴다).
+- 웹 관제 실행 파일 `ab-web.cmd`·`ab-web`(프로젝트 루트, 자기 exclude 블록)도 함께 만들고, `check`·`uninstall`도 같이 처리한다(JSON의 `web` 키). 프로젝트 폴더에서 `ab-web`으로 웹 관제를 켠다([웹 관제 안내](web-dashboard.md)). 같은 이름의 다른 파일이 있거나 경로에 `!` `^` `&` `|` `<` `>`가 있으면 설치 전체를 거부한다. ab-agy는 시작할 때 이 안내를 한 줄로 보여 준다.
 - 쓰지 않는 것: `.claude/`, `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, 사용자 홈(`~/.gemini` 포함).
 - 설치 파일에는 이 PC의 절대 경로가 들어간다. 프로젝트 폴더를 옮기면 `check`가 `root-moved`를 알리므로 `install`을 다시 한다. 다시 실행해도 안전하다(바뀐 게 없으면 아무것도 쓰지 않는다).
 - `check` 종료 코드: 0 정상 / 1 다시 설치 필요 / 2 대상 아님. 문제 종류: `missing`(없음), `modified`(손으로 바뀜: 그 파일을 옮기거나 지운 뒤 `install`), `stale`(`.claude/agents`·`asterbraid.md`가 바뀜: `install` 다시), `root-moved`, `exclude`.

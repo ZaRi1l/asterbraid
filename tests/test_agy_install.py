@@ -65,6 +65,11 @@ EXCLUDE_BLOCK = (
     "# asterbraid-agy end\n"
 ).encode("utf-8")
 
+WEB_BLOCK = ("# asterbraid-web begin (launcher.py가 관리한다)\n/ab-web.cmd\n/ab-web\n"
+             "# asterbraid-web end\n").encode("utf-8")
+WEB_OK = {"ok": True, "problems": []}
+CHECK_OK = {"ok": True, "problems": [], "web": WEB_OK}
+
 STUB_SCHED = """import json, sys
 MODE = {mode!r}
 if sys.argv[1:3] == ["owner", "status"]:
@@ -142,6 +147,11 @@ class InstallTestBase(unittest.TestCase):
             path = self.source.joinpath(*rel.split("/"))
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(data)
+        # integrations/web next to the fake source: the real launcher and a stub server.
+        web = self.source.parent / "web"
+        web.mkdir()
+        shutil.copyfile(str(REPO / "integrations" / "web" / "launcher.py"), str(web / "launcher.py"))
+        (web / "server.py").write_bytes(b"# stub server (WEB-LAUNCH)\n")
         self.repo = self.make_repo(self.tmp / "내 프로젝트 repo")
 
     def assert_agy_not_invoked(self):
@@ -258,7 +268,7 @@ class AgyInstallTest(InstallTestBase):
         self.assertIn(EXCLUDE_BLOCK, self.p(".git/info/exclude").read_bytes())
         self.assertEqual(git(self.repo, "ls-files", "--others", "--exclude-standard", "-z"), "")
         code, out, err = self.cli("check", self.repo)
-        self.assertEqual((code, json.loads(out)), (0, {"ok": True, "problems": []}), err)
+        self.assertEqual((code, json.loads(out)), (0, CHECK_OK), err)
 
     def test_agy_install_leaves_claude_and_home_untouched(self):  # IN-2
         homes = {}
@@ -286,12 +296,12 @@ class AgyInstallTest(InstallTestBase):
         self.assertEqual(tree(self.tmp / "가짜 홈"), home_before)
         exclude_after = self.p(".git/info/exclude").read_bytes()
         self.assertEqual(exclude_after, exclude_before + (b"" if exclude_before.endswith(b"\n") else b"\n")
-                         + EXCLUDE_BLOCK)
+                         + EXCLUDE_BLOCK + WEB_BLOCK)
         self.assertEqual(self.p(".git/index").read_bytes(), index_before)
         self.assertEqual(git(self.repo, "rev-parse", "HEAD"), head_before)
-        # Nothing else outside .agents/ changed (apart from the exclude file checked above).
+        # Nothing else outside .agents/ changed (apart from the exclude file checked above and ab-web).
         outside = {k: v for k, v in tree(self.repo).items() if not (k == ".agents" or k.startswith(".agents/"))}
-        self.assertEqual(set(outside), {".claude", "CLAUDE.md", "src", "src/app.py"} | {
+        self.assertEqual(set(outside), {".claude", "CLAUDE.md", "src", "src/app.py", "ab-web", "ab-web.cmd"} | {
             ".claude/" + k for k in claude_before})
 
     def test_agy_install_exclude_keeps_other_lines(self):  # IN-2 (exclude bytes outside the block)
@@ -299,12 +309,12 @@ class AgyInstallTest(InstallTestBase):
         self.p(".git/info/exclude").write_bytes(original)
         self.install_ok()
         after = self.p(".git/info/exclude").read_bytes()
-        self.assertEqual(after, original + b"\n" + EXCLUDE_BLOCK)
+        self.assertEqual(after, original + b"\n" + EXCLUDE_BLOCK + WEB_BLOCK)
         # Reinstall keeps exactly one block; a block in the middle is replaced in place.
         self.p(".git/info/exclude").write_bytes(b"a\n" + EXCLUDE_BLOCK.replace(b"/.asterbraid-tmp/\n", b"") + b"b\n")
         result = self.install_ok()
         self.assertEqual(result["installed"], [])
-        self.assertEqual(self.p(".git/info/exclude").read_bytes(), b"a\n" + EXCLUDE_BLOCK + b"b\n")
+        self.assertEqual(self.p(".git/info/exclude").read_bytes(), b"a\n" + EXCLUDE_BLOCK + b"b\n" + WEB_BLOCK)
         # A broken block (begin without end) is refused, nothing written.
         self.p(".git/info/exclude").write_bytes(b"a\n" + EXCLUDE_BLOCK.splitlines(True)[0] + b"b\n")
         self.p(".agents/agents/verifier.md").unlink()
@@ -463,9 +473,13 @@ class AgyInstallTest(InstallTestBase):
                                                ".agents/asterbraid/ab.py", ".agents/asterbraid/manifest.json"])
 
     def test_agy_install_check(self):  # IN-7
-        def check(target=None):
+        def check(target=None):  # the agy part; the web part is checked in test_agy_install_web_launcher
             code, out, err = self.cli("check", target or self.repo)
-            return code, (json.loads(out) if out else None), err
+            report = json.loads(out) if out else None
+            if report is not None:
+                self.assertIn("web", report)
+                del report["web"]
+            return code, report, err
 
         code, report, _ = check()
         self.assertEqual((code, report), (1, {"ok": False, "problems": ["설치되지 않았다"]}))
@@ -543,7 +557,7 @@ class AgyInstallTest(InstallTestBase):
         self.assertEqual(tree(self.repo / ".claude"), claude_before)
         # Uninstalling again is harmless.
         code, out, _ = self.cli("uninstall", self.repo)
-        self.assertEqual((code, json.loads(out)), (0, {"removed": [], "kept": []}))
+        self.assertEqual((code, json.loads(out)), (0, {"removed": [], "kept": [], "web": {"removed": [], "kept": []}}))
 
         with self.subTest(case="modified file is kept"):
             self.install_ok()
@@ -575,6 +589,45 @@ class AgyInstallTest(InstallTestBase):
                 self.assertEqual(out, "")
                 self.assertIn(needle, err)
                 self.assertEqual(self.snapshot(), before)
+
+    def test_agy_install_web_launcher(self):  # WEB-LAUNCH: ab-web is installed, checked and removed too
+        result = self.install_ok()
+        self.assertEqual(result["web"], {"installed": ["ab-web.cmd", "ab-web"], "unchanged": 0})
+        self.assertNotIn("ab-web.cmd", result["installed"])
+        server = self.source.parent / "web" / "server.py"
+        cmd = self.p("ab-web.cmd").read_bytes().decode("utf-8")
+        self.assertTrue(cmd.endswith('@uv run --no-project python "{}" --project "{}" %*\r\n'.format(server, self.repo)))
+        self.assertIn('--project "', self.p("ab-web").read_bytes().decode("utf-8"))
+        self.assertEqual(self.install_ok()["web"], {"installed": [], "unchanged": 2})
+        # check: an ab-web problem alone makes the whole check 1.
+        self.p("ab-web.cmd").unlink()
+        code, out, _ = self.cli("check", self.repo)
+        self.assertEqual((code, json.loads(out)), (1, {"ok": False, "problems": [], "web": {
+            "ok": False, "problems": [{"kind": "missing", "path": "ab-web.cmd"}]}}))
+        self.assertEqual(self.install_ok()["web"]["installed"], ["ab-web.cmd"])
+        # A foreign ab-web refuses the whole install, nothing written.
+        other = self.make_repo(self.tmp / "다른 ab-web")
+        (other / "ab-web").write_bytes(b"#!/bin/sh\necho mine\n")
+        before = self.snapshot(other)
+        code, out, err = self.cli("install", other)
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn("ab-web: ab-web이 만들지 않았거나", err)
+        self.assertEqual(self.snapshot(other), before)
+        self.assertFalse((other / ".agents").exists())
+        # A path the launcher refuses (cmd.exe metacharacter) refuses the agy install as well.
+        amp = self.make_repo(self.tmp / "a&b repo")
+        before = self.snapshot(amp)
+        code, _, err = self.cli("install", amp)
+        self.assertEqual(code, 2)
+        self.assertIn("쓸 수 없는 문자가 있다: &", err)
+        self.assertEqual(self.snapshot(amp), before)
+        # uninstall removes ab-web and its block; a hand-edited ab-web is kept.
+        self.p("ab-web").write_bytes(b"#!/bin/sh\necho edited\n")
+        code, out, err = self.cli("uninstall", self.repo)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(json.loads(out)["web"], {"removed": ["ab-web.cmd"], "kept": ["ab-web"]})
+        self.assertNotIn(b"asterbraid-web", self.p(".git/info/exclude").read_bytes())
+        self.assertEqual(self.p("ab-web").read_bytes(), b"#!/bin/sh\necho edited\n")
 
     def test_agy_install_rollback(self):  # IN-9
         real_write = install._atomic_write
@@ -739,7 +792,7 @@ class AgyInstallTest(InstallTestBase):
             expected = variants.get(src_rel, RUNTIME_STUBS[src_rel])
             self.assertEqual(self.p(dst).read_bytes(), expected, dst)
             self.assertEqual(manifest["files"][dst], sha(expected), dst)
-        self.assertEqual(json.loads(self.cli("check", self.repo)[1]), {"ok": True, "problems": []})
+        self.assertEqual(json.loads(self.cli("check", self.repo)[1]), CHECK_OK)
         self.assertEqual(self.install_ok()["installed"], [])
         # A checkout that switched the line endings of a source is an update, not a local edit.
         self.source.joinpath("hooks", "settings.json").write_bytes(variants["hooks/settings.json"].replace(b"\r\n", b"\n"))

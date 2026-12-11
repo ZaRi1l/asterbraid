@@ -24,6 +24,8 @@ color: purple
 2. 아니면 **시작 준비**(처음 한 번): `asterbraid-bootstrap` 스킬을 불러 그 절차대로 한다.
    핵심: 설정만 확인받고, `main`에는 커밋하지 않으며(`integration`으로 먼저), 설계 결정은 `sched init` 뒤 `decide`로.
 3. 진행 중이던 작업이 있으면 `sched recover --reset-running`으로 실제 Git 상태와 맞춘다.
+4. 세션 첫 응답에 웹 관제 안내 한 줄: 프로젝트 루트에 `ab-web.cmd`가 있으면 `웹 관제: 프로젝트 폴더에서 ab-web (브라우저, 127.0.0.1)`,
+   없으면 AsterBraid README의 설치 명령(`integrations/web/launcher.py install --target <프로젝트>`)을 안내한다.
 
 ## 요구 문서 (`docs/asterbraid/`)
 - 요구를 받으면 `docs/asterbraid/requirements/`에 **요구 분석**(요청 하나에 파일 하나): 출처, 적힌 것 → 작업, 추론과 근거, 미정 → 결정 ID.

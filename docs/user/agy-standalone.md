@@ -63,19 +63,19 @@ Claude로 돌아갈 때: agy 안에서 인계 노트를 남기고 agy를 끝낸 
 ## 3. 쓸 수 있는 것 / 없는 것
 
 `integrations/capabilities.json`의 native-agy 행 18개와 같다. 표시: **지원**(supported: 실행 근거가 있음) / 부분 지원(partial) / **미지원**(unsupported: 하지 못함) / **미지원(적용 확인 안 됨)**(unverified: 아직 실행으로 확인 못 함).
-**native-agy 행 중 `supported`·`partial`은 하나도 없다.** `unverified`를 지원으로 읽지 않는다(`ab-agy status`가 같은 표시를 보여 준다).
+**native-agy 행 중 `supported`는 2026-12-11 live로 확인한 3개(session-effort·project-hooks-load·pretooluse-deny)뿐이다.** `unverified`를 지원으로 읽지 않는다(`ab-agy status`가 같은 표시를 보여 준다).
 
 | 기능(capability) | 값 | 표시 | 의미 |
 |---|---|---|---|
 | per-role-effort | unsupported | 미지원 | 서브에이전트에는 effort 설정이 없다. 모든 역할이 세션 effort 하나를 공유한다 |
-| session-effort | unverified | 미지원(적용 확인 안 됨) | `--effort`는 넘기지만 세션에 적용되는지 확인 못 함(L-9) |
-| project-hooks-load | unverified | 미지원(적용 확인 안 됨) | `.agents/hooks.json`이 로딩되는지 확인 못 함(L-1) |
-| pretooluse-deny | unverified | 미지원(적용 확인 안 됨) | 도구 실행 전 차단 훅. 실측 없음. 통과값은 "판정 없음 `{}`"(평소 권한 흐름 유지)(L-3) |
+| session-effort | supported | 지원 | `--effort high`가 배너와 `/effort`에 보였다(live 2026-12-11, L-9) |
+| project-hooks-load | supported | 지원 | `.agents/hooks.json`(최상위가 훅 이름 `asterbraid`)이 `/hooks`에 PreToolUse·Stop으로 보였다(live 2026-12-11) |
+| pretooluse-deny | supported | 지원 | `.env` 읽기가 훅 deny(R-SECRET-FILE)로 막혔다. 규칙에 안 걸리면 `{"decision":"allow"}`를 낸다(`{}`는 agy 1.5.29가 거부로 처리)(live 2026-12-11) |
 | hook-fail-closed | unsupported | 미지원 | PreToolUse 훅 오류는 agy 1.5.25부터 fail-open. 훅은 보조이고 신뢰 근거는 Core 게이트다 |
 | stop-continue-gate | unverified | 미지원(적용 확인 안 됨) | 보고서 없이 끝내면 계속시키는 Stop 훅(상한 3). 발화 여부 미확인(L-4) |
 | settings-deny | unverified | 미지원(적용 확인 안 됨) | `--settings` deny 규칙의 효력·전역 설정과의 병합 미확인(L-2) |
 | subagent-branch-worktree | unverified | 미지원(적용 확인 안 됨) | agy branch 모드. 기본은 `worktree.py` 어댑터를 쓴다(L-8) |
-| subagent-tool-restriction | unverified | 미지원(적용 확인 안 됨) | 서브에이전트 도구 제한 미확인 |
+| subagent-tool-restriction | unverified | 미지원(적용 확인 안 됨) | overlay는 역할별 `tools`를 적는다(manager: `invoke_subagent`·`send_message` 포함). 적은 목록이 다른 도구를 막는지는 미확인 |
 | read-only-enforcement (verifier) | unsupported | 미지원 | verifier의 읽기 전용 강제 불가(run_command가 파일을 쓸 수 있다) |
 | manager-token-isolation | unsupported | 미지원 | 단일 세션이라 서브에이전트도 manager 토큰 환경 변수를 받는다 |
 | verifier-token-isolation | unsupported | 미지원 | 같은 세션의 다른 역할이 토큰 파일·대화 기록을 읽을 수 있다 |
@@ -104,7 +104,7 @@ Claude로 돌아갈 때: agy 안에서 인계 노트를 남기고 agy를 끝낸 
 ## 4. 역할별 세션과 effort
 
 - 기본은 **단일 세션**이다. `ab-agy`가 manager 에이전트 하나를 띄우고, manager가 구현·검증 등을 서브에이전트(`model: inherit`)로 돌린다. 역할은 7개: manager, implementer, verifier, architect, researcher, designer, asterbraid-explore(manager와 explore는 역할별 세션 대상이 아니다).
-- **effort는 세션 하나에만** 준다: `ab-agy.cmd --effort high`(`low|medium|high|xhigh`). 역할마다 다른 effort는 **미지원**이다. 시작할 때 `세션 effort: … — capability session-effort: 미지원(적용 확인 안 됨)`이 찍힌다. 적용 여부는 agy TUI의 `/effort`로 직접 본다(L-9).
+- **effort는 세션 하나에만** 준다: `ab-agy.cmd --effort high`(`low|medium|high|xhigh`). 역할마다 다른 effort는 **미지원**이다. 시작할 때 `세션 effort: … — capability session-effort: 지원`이 찍힌다. agy TUI의 `/effort`로도 볼 수 있다(live 2026-12-11 확인).
 - 역할별 세션(선택): manager가 준 지시문(첫 줄 marker)을 새 세션에 붙여 넣어 한 역할만 돌린다.
   `ab-agy.cmd role verifier --task <작업 ID>` (역할: implementer, verifier, architect, researcher, designer).
   먼저 manager 세션으로 소유권을 가져온 상태여야 하고, 이 세션에는 manager 토큰이 없다. **high 위험 작업은 거부**된다(단일 세션에서 진행하고 통합은 사용자 확인을 받는다).
@@ -151,7 +151,10 @@ Claude로 돌아갈 때: agy 안에서 인계 노트를 남기고 agy를 끝낸 
 
 ## 7. 계정이 복구된 뒤: live 확인 안내
 
-프로그램은 agy를 자동으로 실행하지 않는다. 아래는 **사람이 직접** 한다. 근거: `integrations/agy/LIVE-CHECKLIST.md`. 지금은 전 항목 **BLOCKED(D-26-3)**이다.
+프로그램은 agy를 자동으로 실행하지 않는다. 아래는 **사람이 직접** 한다. 근거: `integrations/agy/LIVE-CHECKLIST.md`.
+
+2026-12-11 live 결과(agy 1.5.28~1.5.29, 저장소 밖 임시 저장소, 사람이 실행): L-1(에이전트 7개·훅 로딩)·L-3·L-9·L-10과 `--conversation` 이어 하기, owner acquire·release는 **PASS**다.
+처음 시도에서는 훅이 로딩되지 않았고(hooks.json 최상위 형식), manager에 셸 도구가 없었고(`tools` 생략), 규칙에 안 걸린 도구도 막혔다(`{}` 출력). 셋 다 FAIL로 기록하고 N-AGYFIX2에서 고쳤다. 나머지 항목은 아직 실행하지 않았다.
 
 **L-0 전제(직접 확인)**: Antigravity 계정 정지 해제와 정상 이용, 비중요 계정, 사용자가 자리에 있음, 이 개발 저장소가 아닌 **저장소 밖 임시 Git 저장소**, 누적 모델 turn 상한을 사용자가 정함(제안 15 이하, **직접 세는 수동 상한**).
 
@@ -183,8 +186,8 @@ Claude로 돌아갈 때: agy 안에서 인계 노트를 남기고 agy를 끝낸 
 
 agy를 실행해야만 알 수 있는 것 전부다.
 
-- 프로젝트 `.agents/`의 에이전트·규칙·훅이 agy에 실제로 로딩되는지, 신뢰 대화상자가 뜨는지(L-1).
-- PreToolUse 훅 출력 형식과 "판정 없음 `{}`"이 평소 권한 흐름을 그대로 두는지(L-3), `--settings` deny의 효력·병합·정규식 문법(L-2).
+- `--settings` deny의 효력·병합·정규식 문법(L-2), `read_file(**/…)` glob 규칙이 먹는지. 보호의 기준은 PreToolUse 훅이고 `--settings`는 보조다.
+- agy가 `read_file`·`run_command`에 넘기는 실제 인자 키 이름(훅은 키 이름에 기대지 않게 만들었다).
 - Stop 훅이 서브에이전트 종료에서도 발화하는지, error 필드 형식(L-4).
 - agy 샌드박스에서 git·Core의 `.git` 쓰기(L-5), `run_command`의 TTY·cwd(L-6), 서브에이전트가 받는 환경 변수(L-7).
 - branch 모드(L-8), `--effort`가 실제로 적용되는지와 `--conversation` 이어 하기(L-9), 모델 표시(L-10).

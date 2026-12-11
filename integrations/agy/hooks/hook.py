@@ -4,7 +4,7 @@
     hook.py pretool|stop        (stdin: agy 훅 입력 JSON, stdout: JSON 객체 하나)
 
 - 항상 exit 0이고 stdout에 ASCII JSON 객체 정확히 하나를 쓴다. stderr에는 쓰지 않는다.
-- PreToolUse: 규칙에 맞으면 deny 또는 ask, 맞지 않으면 판정 없음 `{}`(개정 1 N-9).
+- PreToolUse: 규칙에 맞으면 deny 또는 ask, 맞지 않으면 명시 허용 ALLOW(agy 1.5.29 live: `{}`는 사유 없는 거부로 처리됐다).
   출력 decision은 deny·ask 둘뿐이고 권한을 넓히는 값은 어떤 경로로도 내지 않는다. 내부 오류는 deny.
 - Stop: 제출됐는데(VERIFYING) 그 커밋의 전체 테스트 보고서가 없는 작업이 있으면 대화별 상한(3) 안에서
   continue. 계정 오류·사용자 중단·오류 종료에서는 계속시키지 않는다.

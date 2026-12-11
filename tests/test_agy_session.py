@@ -547,7 +547,7 @@ class SessionDryRunTest(unittest.TestCase):
         self.assertEqual(set(plan), {"owner", "would", "argv", "effort_label"})
         self.assertEqual(plan["would"], "acquire")
         self.assertEqual(plan["argv"], [p.agy(), "--agent", "manager", "--settings", p.settings(), "--effort", "medium"])
-        self.assertEqual(plan["effort_label"], "미지원(적용 확인 안 됨)")
+        self.assertEqual(plan["effort_label"], "지원")  # session-effort: supported (live 2026-12-11)
         self.assertNotIn(TOKEN, out + err)
         self.assertFalse((p.root / ".git" / "claude-auto").exists())
         p.scenario(owner="native-agy", epoch=1)
@@ -561,9 +561,8 @@ class SessionCapabilityLabelTest(unittest.TestCase):
         p = Project(self)
         rc, _, err, calls = p.run(["--effort", "high"])
         self.assertEqual(rc, 0, err)
-        self.assertIn("세션 effort: high — capability session-effort: 미지원(적용 확인 안 됨)", err)
-        for word in re.findall(r"\S*지원\S*", err):
-            self.assertTrue(word.startswith("미지원"), word)
+        self.assertIn("세션 effort: high — capability session-effort: 지원", err)
+        self.assertNotIn("session-effort: 미지원", err)
         (p.agy_dir / "capabilities.json").write_bytes(b"{broken")
         p.refresh_manifest()
         rc, _, err, calls = p.run([])
@@ -585,7 +584,9 @@ class SessionCapabilityLabelTest(unittest.TestCase):
         self.assertEqual(data["install"], {"ok": True, "problems": []})
         self.assertEqual(data["account_stop"]["pattern"], "quota")
         self.assertEqual(len(data["capabilities"]), 18)
-        self.assertTrue(all(c["label"] != "지원" for c in data["capabilities"]))
+        # only the rows confirmed by the 2026-12-11 live run are supported
+        self.assertEqual(sorted(c["capability"] for c in data["capabilities"] if c["label"] == "지원"),
+                         ["pretooluse-deny", "project-hooks-load", "session-effort"])
         self.assertEqual(p.s_calls(), [])
         self.assertTrue(marker.exists())
         (p.agy_dir / "hook.py").write_bytes(b"x")

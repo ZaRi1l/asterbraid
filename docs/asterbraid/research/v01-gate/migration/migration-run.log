@@ -1,0 +1,492 @@
+temp root: %USERPROFILE%\AppData\Local\Temp\abmig 한글 wbiwb5df
+[1] archive eb5532f asterbraid/ -> 57 entries (original repo untouched)
+$ [git init] git init -q -b main -> exit 0
+$ [git config] git config user.email t@example.invalid -> exit 0
+$ [git config] git config user.name t -> exit 0
+$ [git add] git add -A -> exit 0
+$ [git commit] git commit -q -m init -> exit 0
+$ [git checkout] git checkout -q -b integration -> exit 0
+$ [orig install] uv run --no-project --offline python %USERPROFILE%\AppData\Local\Temp\abmig 한글 wbiwb5df\orig-template\asterbraid\asterbraid.py install %USERPROFILE%\AppData\Local\Temp\abmig 한글 wbiwb5df\proj --yes -> exit 0
+    추가: 하네스 파일 34개
+    복사: .claude/hooks/auto.config.json — 추가(프로젝트 설정, 이후 update는 건드리지 않는다)
+    복사: .claude/hooks/verify.config.json — 추가(프로젝트 설정, 이후 update는 건드리지 않는다)
+    수정: .gitignore — 줄 추가: .claude/settings.local.json, .claude/worktrees/, .playwright-cli/, .claude/asterbraid.backup/
+    복사: CLAUDE.md — 추가(TODO는 manager가 채운다)
+    
+    에이전트 MD는 Git으로 관리한다. 이전 버전에서 추적 해제했거나 새로 설치했다면 통합 브랜치에서 다음 파일을 추가하고 커밋한다.
+    git add -- .gitignore .claude/agents/implementer.md .claude/agents/verifier.md .claude/agents/architect.md .claude/agents/researcher.md .claude/agents/designer.md .claude/agents/asterbraid-explore.md
+    git commit -m "chore: track AsterBraid agent definitions"
+    직접 추가한 다른 ignore 규칙이 파일을 막으면 git check-ignore -v로 확인한다. 자동 add/commit은 하지 않는다.
+    
+    적용했다. 다음: Claude 세션을 다시 열고(새 Hook·에이전트·Mod를 읽는다) `claude --agent manager`로 시작한다
+$ [git add] git add -A -> exit 0
+    warning: in the working copy of '.gitignore', LF will be replaced by CRLF the next time Git touches it
+$ [git commit] git commit -q -m chore: asterbraid install (orig eb5532f) -> exit 0
+$ [sched init] uv run --no-project --offline python .claude/hooks/sched.py init -> exit 0
+    {
+     "integration_branch": "integration"
+    }
+$ [sched add] uv run --no-project --offline python .claude/hooks/sched.py add --id T-A --title task a --criteria a.txt exists --paths src/a -> exit 0
+    {
+     "added": [
+      "T-A"
+     ],
+     "state": "READY",
+     "profile": "standard"
+    }
+$ [sched add] uv run --no-project --offline python .claude/hooks/sched.py add --id T-B --title task b --criteria b --paths src/b -> exit 0
+    {
+     "added": [
+      "T-B"
+     ],
+     "state": "READY",
+     "profile": "standard"
+    }
+$ [sched add] uv run --no-project --offline python .claude/hooks/sched.py add --id T-C --title task c --criteria c --paths src/c --deps T-A -> exit 0
+    {
+     "added": [
+      "T-C"
+     ],
+     "state": "READY",
+     "profile": "standard"
+    }
+$ [sched decide] uv run --no-project --offline python .claude/hooks/sched.py decide add --id D-1 --title pick --question which? --option A: first --option B: second --pros A: p1 --pros B: p2 --recommend A --why simple -> exit 0
+    {
+     "id": "D-1",
+     "title": "pick",
+     "question": "which?",
+     "kind": "other",
+     "tasks": [
+      "T-B"
+     ],
+     "options": [
+      {
+       "key": "A",
+       "label": "first",
+       "pros": "p1",
+       "cons": ""
+      },
+      {
+       "key": "B",
+       "label": "second",
+       "pros": "p2",
+       "cons": ""
+      }
+     ],
+     "recommend": "A",
+     "why": "simple",
+     "evidence": [],
+$ [sched start] uv run --no-project --offline python .claude/hooks/sched.py start T-A --pool implement --agent impl-1 -> exit 0
+    {
+     "id": "T-A",
+     "title": "task a",
+     "state": "IMPLEMENTING",
+     "profile": "standard",
+     "risk": "medium",
+     "paths": [
+      "src/a"
+     ],
+     "forbid": [],
+     "deps": [],
+     "criteria": "a.txt exists",
+     "branch": null,
+     "worktree": null,
+     "head": null,
+     "retries": 0,
+     "reason": "",
+     "notes": [],
+     "preview": {
+      "required": false,
+      "versions": [],
+      "approved": null,
+      "feedback": []
+     },
+     "attempt": 1,
+$ [sched note] uv run --no-project --offline python .claude/hooks/sched.py note --kind plan --text pre-update note -> exit 0
+    {
+     "at": "2026-12-11T11:03:37+09:00",
+     "kind": "plan",
+     "text": "pre-update note",
+     "task": null
+    }
+before update: {"tasks": {"T-A": "IMPLEMENTING", "T-B": "READY", "T-C": "READY"}, "decisions": {"D-1": "OPEN"}}
+$ [git worktree] git worktree add -q -b task-T-A %USERPROFILE%\AppData\Local\Temp\abmig 한글 wbiwb5df\wt-T-A integration -> exit 0
+$ [git add] git add -A -> exit 0
+$ [git commit] git commit -q -m feat: a -> exit 0
+$ [orig verify.py on worktree] uv run --no-project --offline python .claude/hooks/verify.py --target %USERPROFILE%\AppData\Local\Temp\abmig 한글 wbiwb5df\wt-T-A -> exit 0
+    [verify] event=manual agent=- target=%USERPROFILE%\AppData\Local\Temp\abmig 한글 wbiwb5df\wt-T-A (--target) branch=task-T-A head=56d33f3466 linked-worktree
+    [verify] relevant changes: src/a/a.py
+    [verify] running: %USERPROFILE%\AppData\Roaming\uv\python\cpython-3.13-windows-x86_64-none\python.exe -m unittest (cwd=%USERPROFILE%\AppData\Local\Temp\abmig 한글 wbiwb5df\wt-T-A, timeout=240s)
+    [verify] PASS: full test command in 1s; exit 0
+    .
+    ----------------------------------------------------------------------
+    Ran 1 test in 0.000s
+    
+    OK
+    [verify] report: %USERPROFILE%\AppData\Local\Temp\abmig 한글 wbiwb5df\proj\.git\worktrees\wt-T-A\claude-verify-report.json
+$ [sched submit (orig engine, in worktree)] uv run --no-project --offline python .claude/hooks/sched.py submit T-A -> exit 0
+    {
+     "id": "T-A",
+     "title": "task a",
+     "state": "VERIFYING",
+     "profile": "standard",
+     "risk": "medium",
+     "paths": [
+      "src/a"
+     ],
+     "forbid": [],
+     "deps": [],
+     "criteria": "a.txt exists",
+     "branch": "task-T-A",
+     "worktree": "%USERPROFILE%\\AppData\\Local\\Temp\\abmig 한글 wbiwb5df\\wt-T-A",
+     "head": "56d33f3466bb83a413cfb67312c6bd7be19efef3",
+     "retries": 0,
+     "reason": "제출",
+     "notes": [],
+     "preview": {
+      "required": false,
+      "versions": [],
+      "approved": null,
+      "feedback": []
+     }
+    }
+before update (after submit): {"tasks": {"T-A": "VERIFYING", "T-B": "READY", "T-C": "READY"}, "decisions": {"D-1": "OPEN"}}
+$ [new check (before update)] uv run --no-project --offline python D:\personal\asterbraid\asterbraid\asterbraid.py check %USERPROFILE%\AppData\Local\Temp\abmig 한글 wbiwb5df\proj -> exit 1
+    ✗ 템플릿과 다르다: .claude/hooks/finalize.py
+    ✗ 템플릿과 다르다: .claude/hooks/integrate.py
+    ✗ 템플릿과 다르다: .claude/hooks/model_config.py
+    ✗ 템플릿과 다르다: .claude/hooks/sched.py
+    ✗ 템플릿과 다르다: .claude/hooks/sched_rules.py
+    ✗ 템플릿과 다르다: .claude/hooks/sched_store.py
+    ✗ 템플릿과 다르다: .claude/skills/asterbraid-dashboard/hooks/model-policy.ts
+    ✗ 템플릿과 다르다: .claude/skills/asterbraid-dashboard/hooks/register.tsx
+    ✗ 템플릿과 다르다: .claude/skills/asterbraid-dashboard/README.md
+    ✗ 템플릿과 다르다: .claude/skills/asterbraid-dashboard/tests/dashboard.test.tsx
+    ✗ 없다: .claude/skills/asterbraid-dashboard/tests/effort.test.tsx
+    문제 11개. update로 고치거나 직접 합친다
+$ [sched pause] uv run --no-project --offline python .claude/hooks/sched.py pause --reason migration -> exit 0
+    {
+     "paused": {
+      "at": "2026-12-11T11:03:45+09:00",
+      "reason": "migration"
+     }
+    }
+$ [new update] uv run --no-project --offline python D:\personal\asterbraid\asterbraid\asterbraid.py update %USERPROFILE%\AppData\Local\Temp\abmig 한글 wbiwb5df\proj --yes -> exit 0
+    추가: 하네스 파일 1개
+    복사: .claude/hooks/finalize.py — 새 버전
+    복사: .claude/hooks/integrate.py — 새 버전
+    복사: .claude/hooks/model_config.py — 새 버전
+    복사: .claude/hooks/sched.py — 새 버전
+    복사: .claude/hooks/sched_rules.py — 새 버전
+    복사: .claude/hooks/sched_store.py — 새 버전
+    복사: .claude/skills/asterbraid-dashboard/hooks/model-policy.ts — 새 버전
+    복사: .claude/skills/asterbraid-dashboard/hooks/register.tsx — 새 버전
+    복사: .claude/skills/asterbraid-dashboard/README.md — 새 버전
+    복사: .claude/skills/asterbraid-dashboard/tests/dashboard.test.tsx — 새 버전
+    
+    적용했다. 다음: Claude 세션을 다시 열고(새 Hook·에이전트·Mod를 읽는다) `claude --agent manager`로 시작한다
+    업데이트한 하네스 파일을 통합 브랜치에 커밋한다(예: `git add .claude CLAUDE.md .gitignore` → `git commit -m "chore: asterbraid update"`).
+    진행 중 작업의 worktree는 `sched sync`로 받기 전까지 옛 하네스를 쓴다(새 sched가 쓴 상태는 옛 sched가 고치지 않고 거부한다)
+$ [new check (after update)] uv run --no-project --offline python D:\personal\asterbraid\asterbraid\asterbraid.py check %USERPROFILE%\AppData\Local\Temp\abmig 한글 wbiwb5df\proj -> exit 0
+    ✓ 하네스 설치 상태 정상
+$ [git status] git status --short -> exit 0
+    M .claude/asterbraid.lock.json
+     M .claude/hooks/finalize.py
+     M .claude/hooks/integrate.py
+     M .claude/hooks/model_config.py
+     M .claude/hooks/sched.py
+     M .claude/hooks/sched_rules.py
+     M .claude/hooks/sched_store.py
+     M .claude/skills/asterbraid-dashboard/README.md
+     M .claude/skills/asterbraid-dashboard/hooks/model-policy.ts
+     M .claude/skills/asterbraid-dashboard/hooks/register.tsx
+     M .claude/skills/asterbraid-dashboard/tests/dashboard.test.tsx
+    ?? .claude/skills/asterbraid-dashboard/tests/effort.test.tsx
+state.json after update: sha changed=True (pause recorded before update)
+$ [sched status] uv run --no-project --offline python .claude/hooks/sched.py status -> exit 0
+    통합 브랜치: integration  슬롯: research 0/2, design 0/1, preview 0/2, implement 0/3
+      T-A        VERIFYING       standard  medium 재시도 0  task a
+      T-B        READY           standard  medium 재시도 0  task b
+      T-C        READY           standard  medium 재시도 0  task c ← ['T-A']
+    지금 시작할 수 있는 구현 작업: []
+    새 배정 일시 중지: migration (sched resume)
+    사용자 결정 대기: ['D-1']
+tasks/decisions after update == before: True
+extra top-level keys vs before: [] removed: []
+$ [sched owner] uv run --no-project --offline python .claude/hooks/sched.py owner status -> exit 0
+    {
+     "kind": "legacy-claude",
+     "id": null,
+     "epoch": 0,
+     "acquired_at": null,
+     "last_write_at": null,
+     "fence": null,
+     "declared": "",
+     "fence_ok": true,
+     "enforced": false,
+     "caller_check": "auto",
+     "manager_token": false,
+     "manager_token_issued_at": null
+    }
+$ [new rollback (immediately after update)] uv run --no-project --offline python D:\personal\asterbraid\asterbraid\asterbraid.py rollback %USERPROFILE%\AppData\Local\Temp\abmig 한글 wbiwb5df\proj --yes -> exit 0
+    되돌릴 백업: 20261211-110346-131664
+    원본으로: .claude/hooks/finalize.py
+    원본으로: .claude/hooks/integrate.py
+    원본으로: .claude/hooks/model_config.py
+    원본으로: .claude/hooks/sched.py
+    원본으로: .claude/hooks/sched_rules.py
+    원본으로: .claude/hooks/sched_store.py
+    원본으로: .claude/skills/asterbraid-dashboard/hooks/model-policy.ts
+    원본으로: .claude/skills/asterbraid-dashboard/hooks/register.tsx
+    원본으로: .claude/skills/asterbraid-dashboard/README.md
+    원본으로: .claude/skills/asterbraid-dashboard/tests/dashboard.test.tsx
+    원본으로: .claude/asterbraid.lock.json
+    지움: .claude/skills/asterbraid-dashboard/tests/effort.test.tsx
+    
+    되돌렸다. Claude 세션을 다시 연다
+$ [orig sched status after immediate rollback] uv run --no-project --offline python .claude/hooks/sched.py status -> exit 0
+    통합 브랜치: integration  슬롯: research 0/2, design 0/1, preview 0/2, implement 0/3
+      T-A        VERIFYING       standard  medium 재시도 0  task a
+      T-B        READY           standard  medium 재시도 0  task b
+      T-C        READY           standard  medium 재시도 0  task c ← ['T-A']
+    지금 시작할 수 있는 구현 작업: []
+    새 배정 일시 중지: migration (sched resume)
+    사용자 결정 대기: ['D-1']
+tasks/decisions after immediate rollback == before: True
+$ [new update (again)] uv run --no-project --offline python D:\personal\asterbraid\asterbraid\asterbraid.py update %USERPROFILE%\AppData\Local\Temp\abmig 한글 wbiwb5df\proj --yes -> exit 0
+    추가: 하네스 파일 1개
+    복사: .claude/hooks/finalize.py — 새 버전
+    복사: .claude/hooks/integrate.py — 새 버전
+    복사: .claude/hooks/model_config.py — 새 버전
+    복사: .claude/hooks/sched.py — 새 버전
+    복사: .claude/hooks/sched_rules.py — 새 버전
+    복사: .claude/hooks/sched_store.py — 새 버전
+    복사: .claude/skills/asterbraid-dashboard/hooks/model-policy.ts — 새 버전
+    복사: .claude/skills/asterbraid-dashboard/hooks/register.tsx — 새 버전
+    복사: .claude/skills/asterbraid-dashboard/README.md — 새 버전
+    복사: .claude/skills/asterbraid-dashboard/tests/dashboard.test.tsx — 새 버전
+    
+    적용했다. 다음: Claude 세션을 다시 열고(새 Hook·에이전트·Mod를 읽는다) `claude --agent manager`로 시작한다
+    업데이트한 하네스 파일을 통합 브랜치에 커밋한다(예: `git add .claude CLAUDE.md .gitignore` → `git commit -m "chore: asterbraid update"`).
+    진행 중 작업의 worktree는 `sched sync`로 받기 전까지 옛 하네스를 쓴다(새 sched가 쓴 상태는 옛 sched가 고치지 않고 거부한다)
+$ [git add] git add -A -> exit 0
+$ [git commit] git commit -q -m chore: asterbraid update -> exit 0
+$ [sched resume] uv run --no-project --offline python .claude/hooks/sched.py resume -> exit 0
+    {
+     "paused": null
+    }
+$ [sched decide] uv run --no-project --offline python .claude/hooks/sched.py decide add --id D-2 --title t2 --question q2 --option A: x --option B: y --pros A: p --pros B: p --recommend A --why simple --tasks T-C -> exit 0
+    {
+     "id": "D-2",
+     "title": "t2",
+     "question": "q2",
+     "kind": "other",
+     "tasks": [
+      "T-C"
+     ],
+     "options": [
+      {
+       "key": "A",
+       "label": "x",
+       "pros": "p",
+       "cons": ""
+      },
+      {
+       "key": "B",
+       "label": "y",
+       "pros": "p",
+       "cons": ""
+      }
+     ],
+     "recommend": "A",
+     "why": "simple",
+     "evidence": [],
+$ [sched start] uv run --no-project --offline python .claude/hooks/sched.py start T-A --pool verify --agent ver-1 -> exit 0
+    {
+     "id": "T-A",
+     "title": "task a",
+     "state": "VERIFYING",
+     "profile": "standard",
+     "risk": "medium",
+     "paths": [
+      "src/a"
+     ],
+     "forbid": [],
+     "deps": [],
+     "criteria": "a.txt exists",
+     "branch": "task-T-A",
+     "worktree": "%USERPROFILE%\\AppData\\Local\\Temp\\abmig 한글 wbiwb5df\\wt-T-A",
+     "head": "56d33f3466bb83a413cfb67312c6bd7be19efef3",
+     "retries": 0,
+     "reason": "제출",
+     "notes": [],
+     "preview": {
+      "required": false,
+      "versions": [],
+      "approved": null,
+      "feedback": []
+     },
+     "attempt": 1,
+$ [sched evidence] uv run --no-project --offline python .claude/hooks/sched.py evidence T-A --verifier ver-1 --verdict PASS --sha 56d33f3466bb83a413cfb67312c6bd7be19efef3 -> exit 0
+    {
+     "id": "T-A",
+     "state": "READY_TO_MERGE",
+     "valid_pass": 1,
+     "required": 1
+    }
+$ [start T-B while D-1 open (expect refusal)] uv run --no-project --offline python .claude/hooks/sched.py start T-B --pool implement --agent impl-0 -> exit 2
+    [sched] 거부: T-B: 사용자 결정 대기: ['D-1']. 결정이 기록된 뒤 시작한다
+$ [sched decide] uv run --no-project --offline python .claude/hooks/sched.py decide answer D-1 --choice A --by user -> exit 0
+    {
+     "id": "D-1",
+     "title": "pick",
+     "question": "which?",
+     "kind": "other",
+     "tasks": [
+      "T-B"
+     ],
+     "options": [
+      {
+       "key": "A",
+       "label": "first",
+       "pros": "p1",
+       "cons": ""
+      },
+      {
+       "key": "B",
+       "label": "second",
+       "pros": "p2",
+       "cons": ""
+      }
+     ],
+     "recommend": "A",
+     "why": "simple",
+     "evidence": [],
+$ [sched decide] uv run --no-project --offline python .claude/hooks/sched.py decide answer D-2 --choice B --by user -> exit 0
+    {
+     "id": "D-2",
+     "title": "t2",
+     "question": "q2",
+     "kind": "other",
+     "tasks": [
+      "T-C"
+     ],
+     "options": [
+      {
+       "key": "A",
+       "label": "x",
+       "pros": "p",
+       "cons": ""
+      },
+      {
+       "key": "B",
+       "label": "y",
+       "pros": "p",
+       "cons": ""
+      }
+     ],
+     "recommend": "A",
+     "why": "simple",
+     "evidence": [],
+$ [sched start] uv run --no-project --offline python .claude/hooks/sched.py start T-B --pool implement --agent impl-2 -> exit 0
+    {
+     "id": "T-B",
+     "title": "task b",
+     "state": "IMPLEMENTING",
+     "profile": "standard",
+     "risk": "medium",
+     "paths": [
+      "src/b"
+     ],
+     "forbid": [],
+     "deps": [],
+     "criteria": "b",
+     "branch": null,
+     "worktree": null,
+     "head": null,
+     "retries": 0,
+     "reason": "",
+     "notes": [],
+     "preview": {
+      "required": false,
+      "versions": [],
+      "approved": null,
+      "feedback": []
+     },
+     "attempt": 1,
+$ [sched priority] uv run --no-project --offline python .claude/hooks/sched.py priority T-C 3 -> exit 0
+    {
+     "id": "T-C",
+     "title": "task c",
+     "state": "READY",
+     "profile": "standard",
+     "risk": "medium",
+     "paths": [
+      "src/c"
+     ],
+     "forbid": [],
+     "deps": [
+      "T-A"
+     ],
+     "criteria": "c",
+     "branch": null,
+     "worktree": null,
+     "head": null,
+     "retries": 0,
+     "reason": "조사·설계 단계가 필요 없는 프로파일",
+     "notes": [],
+     "preview": {
+      "required": false,
+      "versions": [],
+      "approved": null,
+      "feedback": []
+after continuing: {"tasks": {"T-A": "READY_TO_MERGE", "T-B": "IMPLEMENTING", "T-C": "READY"}, "decisions": {"D-1": "ANSWERED", "D-2": "ANSWERED"}}
+$ [sched cancel] uv run --no-project --offline python .claude/hooks/sched.py cancel T-C -> exit 0
+    {
+     "id": "T-C",
+     "title": "task c",
+     "state": "CANCELLED",
+     "profile": "standard",
+     "risk": "medium",
+     "paths": [
+      "src/c"
+     ],
+     "forbid": [],
+     "deps": [
+      "T-A"
+     ],
+     "criteria": "c",
+     "branch": null,
+     "worktree": null,
+     "head": null,
+     "retries": 0,
+     "reason": "",
+     "notes": [],
+     "preview": {
+      "required": false,
+      "versions": [],
+      "approved": null,
+      "feedback": []
+$ [new rollback] uv run --no-project --offline python D:\personal\asterbraid\asterbraid\asterbraid.py rollback %USERPROFILE%\AppData\Local\Temp\abmig 한글 wbiwb5df\proj --yes -> exit 0
+    되돌릴 백업: 20261211-110349-539330
+    원본으로: .claude/hooks/finalize.py
+    원본으로: .claude/hooks/integrate.py
+    원본으로: .claude/hooks/model_config.py
+    원본으로: .claude/hooks/sched.py
+    원본으로: .claude/hooks/sched_rules.py
+    원본으로: .claude/hooks/sched_store.py
+    원본으로: .claude/skills/asterbraid-dashboard/hooks/model-policy.ts
+    원본으로: .claude/skills/asterbraid-dashboard/hooks/register.tsx
+    원본으로: .claude/skills/asterbraid-dashboard/README.md
+    원본으로: .claude/skills/asterbraid-dashboard/tests/dashboard.test.tsx
+    원본으로: .claude/asterbraid.lock.json
+    지움: .claude/skills/asterbraid-dashboard/tests/effort.test.tsx
+    
+    되돌렸다. Claude 세션을 다시 연다
+$ [orig check after rollback] uv run --no-project --offline python %USERPROFILE%\AppData\Local\Temp\abmig 한글 wbiwb5df\orig-template\asterbraid\asterbraid.py check %USERPROFILE%\AppData\Local\Temp\abmig 한글 wbiwb5df\proj -> exit 0
+    ✓ 하네스 설치 상태 정상
+hooks equal to original after rollback: True
+$ [sched status] uv run --no-project --offline python .claude/hooks/sched.py status -> exit 2
+    [sched] 거부: 이 sched.py(엔진 2)는 상태를 쓴 sched(엔진 3)보다 옛것이다(하네스 업데이트 뒤의 옛 worktree). worktree면 `sched sync`로 통합 브랜치의 새 하네스를 받은 뒤 다시 한다
+state after rollback: {"tasks": {"T-A": "READY_TO_MERGE", "T-B": "IMPLEMENTING", "T-C": "CANCELLED"}, "decisions": {"D-1": "ANSWERED", "D-2": "ANSWERED"}}
+temp removed: True

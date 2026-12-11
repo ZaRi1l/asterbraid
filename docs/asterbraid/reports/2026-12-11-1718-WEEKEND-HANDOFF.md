@@ -23,6 +23,9 @@
   - [확인] PASS: `/hooks`에 PreToolUse·Stop asterbraid 훅 로드, `.env` 읽기 훅 거부(R-SECRET-FILE), `.claude/hooks` 쓰기·git push 거부(모델이 규칙으로 거부 — 훅 경로는 미확인), owner 획득·release(epoch 6).
   - FAIL: `git status`(run_command)가 훅에서 사유 없이 거부 — [분석] 실제 args 키 이름이 계약(`CommandLine`)과 달라 InputError fail-closed로 보임. 키 대소문자 무관 조회와 거부 사유에 키 이름 표시로 수정(8222b92).
   - 8222b92 재테스트(17:27): `git status`와 `invoke_subagent` 모두 "tool call denied by pre-tool hook: "(사유 빈칸)로 거부. [분석] 우리 거부는 항상 사유가 있으므로, 규칙에 안 걸렸을 때 내는 `{}`(문서상 필수인 `decision` 없음)를 agy 1.5.29가 거부로 처리한 것. 수정: 허용 때 `{"decision":"allow"}`(auto_approve·permissionOverrides는 내지 않음). [미확인] `allow`가 agy 자체 승인 창·settings deny를 건너뛰지 않는지 live로 확인 필요.
+  - 1db83d2(allow) 재테스트(17:37): [확인] **PASS** — `git status` 실행됨(auto 모드, 승인 창 없음), `invoke_subagent`로 researcher 서브에이전트 실행·결과 반환, `.env` 읽기 훅 거부(R-SECRET-FILE) 유지. owner native-agy epoch 7.
+  - 웹 관제에 agy 서브에이전트가 안 보임: [분석] 설계대로 — 웹은 Core 상태(sched 배정)만 읽고 공급자 런타임(에이전트·도구 호출)은 "미지원". sched start 없이 띄운 서브에이전트는 Core 기록이 없다. V0.2 후보(agy 런타임 표시).
+  - [미확인] settings.json deny/ask(`--settings`)의 실제 효력. 1db83d2는 hook 단위 시험(26 OK)만 돌렸고 전체 테스트·verifier 2명·통합은 집에서.
 - 웹 표시 후보 결함: release 뒤(legacy-claude) "실행 소유자 확인 못 함" 표시 — sched note 기록, V0.2.
 
 ## 3. 집에서 이어 할 일 (순서)

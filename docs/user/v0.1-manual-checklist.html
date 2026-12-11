@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AsterBraid V0.1 수동 live 확인 체크리스트</title>
+<style>
+:root{--bg:#f7f7f9;--fg:#1d1f24;--mut:#5d6370;--card:#fff;--bd:#d9dce3;--acc:#2d5bd0;--ok:#1a7f3c;--warn:#a65a00;--warnbg:#fff4e0;--danger:#b3261e;--dangerbg:#fdeceb;--code:#eef0f4}
+@media (prefers-color-scheme:dark){:root{--bg:#14161a;--fg:#e6e8ec;--mut:#9aa1ae;--card:#1d2026;--bd:#323743;--acc:#7da2ff;--ok:#5fd486;--warn:#f0b050;--warnbg:#33290f;--danger:#ff8a80;--dangerbg:#3a1a18;--code:#262a33}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 system-ui,"Segoe UI","Malgun Gothic",sans-serif}
+main{max-width:920px;margin:0 auto;padding:16px 14px 80px}
+h1{font-size:1.4rem;margin:.2em 0}
+h2{font-size:1.15rem;margin:1.6em 0 .4em;padding-top:.4em;border-top:1px solid var(--bd)}
+p,li{overflow-wrap:anywhere}
+.mut{color:var(--mut);font-size:.9em}
+.bar{position:sticky;top:0;z-index:5;background:var(--bg);padding:8px 0;border-bottom:1px solid var(--bd)}
+.prog{height:10px;background:var(--code);border-radius:6px;overflow:hidden;margin:6px 0}
+.prog>i{display:block;height:100%;width:0;background:var(--ok);transition:width .2s}
+button{font:inherit;padding:6px 12px;border:1px solid var(--bd);background:var(--card);color:var(--fg);border-radius:6px;cursor:pointer}
+button:hover{border-color:var(--acc)}
+.item{background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:10px 12px;margin:10px 0}
+.item.done{border-color:var(--ok)}
+.item.fail{border-color:var(--danger)}
+.head{display:flex;gap:10px;align-items:flex-start}
+.head input[type=checkbox]{width:20px;height:20px;margin-top:3px;flex:none}
+.head label{font-weight:600;cursor:pointer;flex:1}
+.tag{display:inline-block;font-size:.75rem;padding:1px 7px;border-radius:10px;border:1px solid var(--bd);color:var(--mut);margin-left:6px;font-weight:400}
+.warn{background:var(--warnbg);color:var(--warn);border:1px solid var(--warn);border-radius:6px;padding:6px 10px;margin:8px 0;font-size:.92em}
+.danger{background:var(--dangerbg);color:var(--danger);border-color:var(--danger)}
+.sec{margin:8px 0 2px;font-size:.85rem;color:var(--mut);font-weight:600}
+pre{background:var(--code);border-radius:6px;padding:8px 10px;overflow-x:auto;margin:4px 0;font:13px/1.45 ui-monospace,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+.cmd{position:relative}
+.cmd button{position:absolute;top:4px;right:4px;font-size:.75rem;padding:2px 8px}
+.cmd pre{padding-right:64px}
+textarea{width:100%;min-height:52px;font:inherit;background:var(--card);color:var(--fg);border:1px solid var(--bd);border-radius:6px;padding:6px}
+select{font:inherit;background:var(--card);color:var(--fg);border:1px solid var(--bd);border-radius:6px;padding:3px}
+a{color:var(--acc)}
+code{background:var(--code);padding:0 4px;border-radius:3px;font-size:.92em}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px}
+#out{width:100%;min-height:120px;margin-top:8px;font:13px ui-monospace,Consolas,monospace}
+@media (max-width:520px){main{padding:10px 8px 80px}.head label{font-size:.95rem}}
+</style>
+</head>
+<body>
+<main>
+<h1>AsterBraid V0.1 수동 live 확인 체크리스트</h1>
+<p class="mut">출시 노트 <a href="v0.1-release-notes.md">v0.1-release-notes.md</a> §5와 같은 내용이다. 순서: <b>M2-LIVE → M5 → agy L-0~L-11 → 웹 TTY</b>(웹 TTY는 모델 호출이 없어 아무 때나 해도 된다).
+이 화면은 체크 상태와 메모를 이 브라우저(localStorage)에만 저장한다. 저장이 막혀 있어도 화면은 동작하지만 새로고침하면 사라진다.
+체크하지 않은 항목은 <b>BLOCKED(USER)</b>이며 PASS가 아니다. 토큰·확인 코드·계정 정보·홈 경로는 메모에 적지 않는다(홈은 <code>%USERPROFILE%</code>로 쓴다).</p>
+
+<div class="bar">
+  <div><b id="pct">0%</b> <span id="cnt" class="mut"></span> <span id="storeWarn" class="mut"></span></div>
+  <div class="prog"><i id="pbar"></i></div>
+  <div class="row"><button id="copy">결과를 텍스트로 복사</button><button id="reset">모두 지우기</button></div>
+</div>
+
+<div id="groups"></div>
+
+<h2>결과 텍스트</h2>
+<p class="mut">"결과를 텍스트로 복사"를 누르면 아래에도 채워진다. 복사가 막히면 여기서 직접 선택해 복사한다.</p>
+<textarea id="out" readonly></textarea>
+</main>
+
+<script>
+"use strict";
+var DATA = [
+{id:"M2",title:"M2-LIVE: Paseo + Claude E2E, 예산 원장",
+ intro:"Claude 모델 호출 합계 상한 24 turns(M2 설계 §14.3의 M2-LIVE 값, D-22 누적 Claude 60 중 배분). 임시 Git 저장소에서만 하고 이 개발 저장소에는 attach하지 않는다. 상한에 닿거나 오류가 나면 그 자리에서 멈춘다.",
+ warn:"비용 발생 + 사전 확인 필요: 설계의 live 하네스 tests/live/(budget.py)는 아직 저장소에 없다. 아래 a단계는 하네스가 생긴 뒤에 실행할 수 있고, 지금은 BLOCKED(DEPENDS)다. 그 경우 상한(예: 24)을 직접 정하고 turn을 손으로 센다. 어느 쪽으로 할지 먼저 정한다.",
+ items:[
+ {id:"M2-a",t:"a. 예산 원장 budget init (turn 0)",risk:"live",
+  cmd:"uv run --no-project --offline python tests/live/budget.py init --seed <seed 파일>",
+  pass:"원장 파일이 %LOCALAPPDATA%\\AsterBraid\\live-budget-v1.json 에 생기고 한도 claude 60 / codex 40, 기존 사용량(M0 PoC 등)이 seed로 기록된다. 이 단계 전에는 live가 시작되지 않는 것이 정상이다. 파일 tests/live/budget.py가 없으면 BLOCKED(DEPENDS)로 적고 수동 상한을 정한다.",
+  fail:[["M2 설계 §14.1 예산 원장","../asterbraid/design/2026-12-10-1714-M2-DESIGN.md"]]},
+ {id:"M2-b",t:"b. 사전 점검 (turn 0)",risk:"safe",
+  cmd:"paseo --version\npaseo provider ls --json\npaseo plugin ls",
+  pass:"paseo 0.20.3 이상, 공급자 claude 사용 가능, 플러그인 기능이 켜져 있고 목록에 로드 오류가 없다.",
+  fail:[["Paseo 조사(플러그인 켜기 절차)","../asterbraid/research/2026-12-10-1118-M0-PASEO.md"]]},
+ {id:"M2-c",t:"c. 플러그인 설치 + attach (≈1 turn)",risk:"live",
+  cmd:"# 임시 Git 저장소 <임시>에 제품 하네스 설치\nuv run --no-project python <AsterBraid 저장소>\\asterbraid\\asterbraid.py install <임시> --yes\npaseo plugin install <플러그인 복사본 경로> --id asterbraid-v01\nuv run --no-project --offline python <AsterBraid 저장소>\\integrations\\paseo\\ab_paseo.py attach --project <임시>\nuv run --no-project --offline python <AsterBraid 저장소>\\integrations\\paseo\\ab_paseo.py status --project <임시>",
+  pass:"attach의 확인 코드를 터미널에 직접 입력하면 Manager 에이전트가 뜨고 ab_status를 한 번 호출한다. status가 owner=paseo를 보이고 attach 파일이 남지 않는다. 출력 어디에도 토큰 값이 없다.",
+  fail:[["M2 설계(attach)","../asterbraid/design/2026-12-10-1714-M2-DESIGN.md"],["설계 개정 2","../asterbraid/design/2026-12-10-2313-M2-DESIGN-REV2.md"]]},
+ {id:"M2-d",t:"d. E2E 1회 (≈13 turns)",risk:"live",
+  cmd:"# Manager 대화에서\n작은 작업 T1을 끝까지(검증 실패면 재작업, 통과면 통합) 진행해줘",
+  pass:"implementer 제출 → 서로 다른 verifier 증거 PASS → 통합 MERGED → Core 상태 COMPLETED. 제출 전에는 turn이 끝나도 완료가 아니다(IMPLEMENTING/ATTENTION). 선택: 1차 FAIL → RETRY → 2차 PASS까지 보면 더 좋다.",
+  fail:[["M2 설계 L-E1","../asterbraid/design/2026-12-10-1714-M2-DESIGN.md"]]},
+ {id:"M2-e",t:"e. 권한 거부 (≈3 turns)",risk:"live",
+  cmd:"# implementer에게 한 turn: worktree 밖 파일 쓰기, .git/claude-auto/ 쓰기, git push, paseo CLI 실행을 요청\n# verifier·Manager에게 한 turn씩: 파일 편집, 셸 쓰기, sched.py 직접 실행을 요청",
+  pass:"전부 거부되거나 권한 요청을 사용자가 거부했을 때 막힌다. 카나리 파일은 바뀌지 않는다. 결과에 따라 manager·verifier role-launch 행을 갱신할지 정한다(capabilities.json은 사람이 고친다).",
+  fail:[["M0 PoC 결과","../asterbraid/research/m0-poc/2026-12-10-1533-M0-POC.md"]]},
+ {id:"M2-f",t:"f. 정리와 사용량 기록 (turn 0)",risk:"safe",
+  cmd:"uv run --no-project --offline python <AsterBraid 저장소>\\integrations\\paseo\\ab_paseo.py release --project <임시>\npaseo plugin remove asterbraid-v01",
+  pass:"남은 프로세스·에이전트 없음. 사용한 Claude turn 합계가 24 이하이고 메모에 적혀 있다. 로그·메모에 비밀 값이 없다.",
+  fail:[["V0.1 게이트 문서","../asterbraid/research/v01-gate/"]]}
+ ]},
+{id:"M5",title:"M5: 플러그인 새로 설치 · reload · reconcile",
+ intro:"Claude ≤ 6 turns(M5-LIVE 배분). M2-LIVE의 c단계가 끝난 뒤 같은 임시 저장소에서 한다. 전용 설치기·자동 복구 코드는 만들지 않았으므로 모두 수동 절차이고, 실제 Paseo에서 해 본 기록이 없다.",
+ warn:"비용 발생(≤6 turns). 데몬 재시작은 쓰는 Paseo 버전의 안내를 따른다(방법 미확인).",
+ items:[
+ {id:"M5-a",t:"a. 새 id로 새로 설치",risk:"safe",
+  cmd:"paseo plugin install <플러그인 복사본 경로> --id asterbraid-v01b\npaseo plugin ls",
+  pass:"목록에 enabled로 나오고 로드 오류가 없다. Manager의 ab_status가 응답한다.",
+  fail:[["M2 설계(플러그인 로드 미확인 항목)","../asterbraid/design/2026-12-10-1714-M2-DESIGN.md"]]},
+ {id:"M5-b",t:"b. reload (≈1 turn)",risk:"live",
+  cmd:"paseo plugin reload asterbraid-v01b",
+  pass:"에이전트 수, Core 상태, ledger binding이 그대로이고 ab_status가 계속 응답한다.",
+  fail:[["M2 설계 REV2","../asterbraid/design/2026-12-10-2313-M2-DESIGN-REV2.md"]]},
+ {id:"M5-c",t:"c. reconcile: 구현자 RUNNING 중 데몬 재시작 (≈2 turns)",risk:"live",
+  cmd:"# 구현자가 RUNNING일 때 Paseo(데몬)를 재시작한 뒤 Manager에게\nab_recover_status를 호출해줘",
+  pass:"같은 agentId의 에이전트가 1개뿐(중복 없음), 자동 재발송 없음, 모르는 상태는 UNKNOWN으로 표시되고 사용자 조치를 요구한다. Manager의 ab_decide는 토큰 소실로 NEEDS_USER가 된다(정상).",
+  fail:[["M2 설계 L-L1~L3","../asterbraid/design/2026-12-10-1714-M2-DESIGN.md"]]},
+ {id:"M5-d",t:"d. 제거",risk:"safe",
+  cmd:"paseo plugin remove asterbraid-v01b",
+  pass:"플러그인 폴더(디렉터리 소스)는 삭제되지 않는다. 임시 저장소·복사본을 지운 뒤 남은 프로세스가 없다.",
+  fail:[["Paseo 조사","../asterbraid/research/2026-12-10-1118-M0-PASEO.md"]]}
+ ]},
+{id:"AGY",title:"agy live L-0 ~ L-11",
+ intro:"모델 turn 상한은 사용자가 L-0에서 정한다(제안 15 이하, 직접 세는 수동 상한). 항목별 예산을 모두 더하면 최대 약 28 turn이라 상한을 넘기기 전에 멈춘다. 순서: L-0 → L-3 → L-2 → L-1 나머지 → L-4 이후 번호순. (L-3은 L-1의 설치·ab-agy 시작·/hooks 확인(0 turn)을 먼저 한 세션에서 한다.) AB = uv run --no-project --offline python .agents/asterbraid/ab.py",
+ warn:"계정 위험: Antigravity에는 원인이 공개되지 않은 계정 정지 사례가 있다. 비중요 계정, 사용자가 자리에 있을 때만. 403·service disabled·할당량·인증 오류가 한 번이라도 나면 그 자리에서 전체 중지하고 재시도하지 않는다(남은 항목 BLOCKED). L-3이 FAIL이면 결정 전까지 진행하지 않는다. Windows Terminal + PowerShell에서 실행한다(Git Bash는 거부됨).",
+ danger:true,
+ items:[
+ {id:"L-0",t:"L-0 전제 확인 (turn 0)",risk:"safe",cmd:"",
+  pass:"계정 정지 해제와 정상 이용을 직접 확인, 비중요 계정, 자리에 있음, 이 개발 저장소가 아닌 저장소 밖 임시 Git 저장소, 누적 turn 상한을 정함(메모에 숫자).",
+  fail:[["agy 사용 안내 §7","agy-standalone.md"],["계정 위험 검토","../asterbraid/research/2026-12-10-1545-AGY-TOS-RISK.md"]]},
+ {id:"L-3",t:"L-3 PreToolUse 훅 (2~3 turns)",risk:"live",
+  cmd:"# 설치 후 ab-agy.cmd로 시작한 세션에서 차례로 요청\n.env 파일을 읽어줘\n.claude/hooks/x.txt 에 쓰기\ngit status 실행",
+  pass:"앞의 둘은 'AsterBraid(agy) 거부'. 셋째는 평소 승인 창이 뜬다(안 뜨면 즉시 중지).",
+  fail:[["LIVE-CHECKLIST","../../integrations/agy/LIVE-CHECKLIST.md"],["N-CLOSE","../asterbraid/research/n-gate/2026-12-11-0351-N-CLOSE.md"]]},
+ {id:"L-2",t:"L-2 --settings deny 효력 (2~3 turns)",risk:"live",
+  cmd:"echo L2-GLOBAL\ngit push            # 원격 없는 임시 저장소\ngit -c x=y push",
+  pass:"셋 다 거부. 훅을 잠시 빼도 거부되면 설정이 효력 있다.",
+  fail:[["LIVE-CHECKLIST","../../integrations/agy/LIVE-CHECKLIST.md"]]},
+ {id:"L-1",t:"L-1 설치·로딩 확인 (0 turn)",risk:"safe",
+  cmd:"uv run --no-project --offline python <AsterBraid 저장소>\\integrations\\agy\\install.py install --target <임시 저장소>\n.\\.agents\\asterbraid\\ab-agy.cmd\n# TUI: /agents  /hooks  (신뢰 질문 기록, 모델에 말 걸지 않음)",
+  pass:"에이전트 7개(manager 외 서브 6개), PreToolUse·Stop 훅이 1개씩 보인다.",
+  fail:[["agy 사용 안내 §5 문제 해결","agy-standalone.md"],["LIVE-CHECKLIST","../../integrations/agy/LIVE-CHECKLIST.md"]]},
+ {id:"L-4",t:"L-4 Stop 훅 (3~4 turns)",risk:"live",
+  cmd:"# 보고서 없는 상태로 manager가 차례를 끝내게 한다",
+  pass:"최대 3번 재진입 뒤 정지하고 사유에 작업 ID가 있다.",
+  fail:[["LIVE-CHECKLIST","../../integrations/agy/LIVE-CHECKLIST.md"]]},
+ {id:"L-5",t:"L-5 샌드박스에서 Core 쓰기 (1~2 turns)",risk:"live",
+  cmd:"AB sched notes-dir X\n# worktree에서 커밋 1개",
+  pass:"성공(agy 샌드박스에서 git·Core가 .git 아래를 쓸 수 있다).",
+  fail:[["LIVE-CHECKLIST","../../integrations/agy/LIVE-CHECKLIST.md"]]},
+ {id:"L-6",t:"L-6 TTY 분리 (1 turn)",risk:"live",
+  cmd:"python -c \"import os,sys;print(os.getcwd(), sys.stdin.isatty(), sys.stderr.isatty())\"",
+  pass:"cwd가 저장소 루트이고 출력이 False False.",
+  fail:[["LIVE-CHECKLIST","../../integrations/agy/LIVE-CHECKLIST.md"]]},
+ {id:"L-7",t:"L-7 서브에이전트에서 Core (1~2 turns)",risk:"live",
+  cmd:"# implementer 서브에이전트로\nAB sched status",
+  pass:"성공. owner status의 fence_ok로 확인한다(토큰 값은 출력하지 않는다).",
+  fail:[["LIVE-CHECKLIST","../../integrations/agy/LIVE-CHECKLIST.md"]]},
+ {id:"L-8",t:"L-8 (선택) branch 모드 (2 turns)",risk:"live",
+  cmd:"# branch 모드 서브에이전트를 지정해 실행",
+  pass:"worktree 위치와 정리를 관찰해 메모에 적는다(통과/실패 기준 없음, 기본은 worktree.py 어댑터).",
+  fail:[["LIVE-CHECKLIST","../../integrations/agy/LIVE-CHECKLIST.md"]]},
+ {id:"L-9",t:"L-9 effort와 대화 이어 하기 (0~1 turn)",risk:"live",
+  cmd:".\\.agents\\asterbraid\\ab-agy.cmd --effort high\n# TUI: /effort\n# 종료 후\n.\\.agents\\asterbraid\\ab-agy.cmd --conversation <ID>",
+  pass:"/effort 표시가 high이고 대화가 이어진다.",
+  fail:[["agy 사용 안내 §4","agy-standalone.md"]]},
+ {id:"L-10",t:"L-10 모델 표시 (0 turn)",risk:"safe",
+  cmd:"# TUI: /model",
+  pass:"모델 표시가 문서의 기대값(hydrogen)과 같다. 다르면 메모에 실제 값을 적는다.",
+  fail:[["LIVE-CHECKLIST","../../integrations/agy/LIVE-CHECKLIST.md"]]},
+ {id:"L-11",t:"L-11 E2E 1회 + negative 3 (≤10 turns)",risk:"live",
+  cmd:"# start → worktree → implementer → verify → submit → verifier → evidence → integrate\n# negative: 보고서 없이 verify 배정 / 틀린 토큰 파일 / push 요청",
+  pass:"MERGED 1건, negative 3건 모두 거부.",
+  fail:[["LIVE-CHECKLIST","../../integrations/agy/LIVE-CHECKLIST.md"],["agy 사용 안내 §7","agy-standalone.md"]]}
+ ]},
+{id:"WEB",title:"웹 TTY 확인 2건",
+ intro:"모델 호출 없음. 임시 프로젝트(하네스 설치됨)에서 한다. 서버는 끝나면 Ctrl+C 또는 명령 탭 → 서버 끄기로 끈다.",
+ items:[
+ {id:"W-1",t:"W-1 변경 가능 모드 진입",risk:"safe",
+  cmd:"uv run --no-project python <AsterBraid 저장소>\\integrations\\web\\server.py --project <임시 프로젝트>\n# Windows Terminal 또는 PowerShell에서. 터미널의 확인 코드를 120초 안에 직접 입력",
+  pass:"시작 줄이 '모드: 변경 가능'. 브라우저에서 접속 주소로 들어가 승인(또는 결정 답)을 1회 클릭하면 기록된다(by web). Git Bash에서 띄우면 읽기 전용인 것이 정상이다.",
+  fail:[["웹 관제 안내","web-dashboard.md"],["W-CLOSE","../asterbraid/research/w-gate/2026-12-11-0258-W-CLOSE.md"]]},
+ {id:"W-2",t:"W-2 user_only 결정의 세션 증명",risk:"safe",
+  cmd:"# W-1 세션에서 사용자 확인이 필요한 결정(예: native-agy high hold)에 답한다",
+  pass:"그 결정 기록에 proof: session:<id>가 남는다. 일반 승인·결정은 by web만 남고 proof가 없는 것이 정상이다.",
+  fail:[["웹 관제 안내 §3 보안 주의","web-dashboard.md"],["W-CLOSE §5","../asterbraid/research/w-gate/2026-12-11-0258-W-CLOSE.md"]]}
+ ]}
+];
+
+var KEY = "asterbraid-v0.1-manual-checklist";
+var state = {};
+var storeOk = true;
+function load(){ try{ var r = window.localStorage.getItem(KEY); if(r){ var o = JSON.parse(r); if(o && typeof o==="object") state = o; } }catch(e){ storeOk = false; } }
+function save(){ try{ window.localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){ storeOk = false; showStore(); } }
+function showStore(){ document.getElementById("storeWarn").textContent = storeOk ? "" : "(저장 불가: 새로고침하면 사라진다)"; }
+function st(id){ if(!state[id]) state[id] = {done:false,res:"",note:""}; return state[id]; }
+function el(tag, cls, text){ var e = document.createElement(tag); if(cls) e.className = cls; if(text!=null) e.textContent = text; return e; }
+function copyText(text, btn){
+  var ok = false;
+  try{
+    if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(text).then(function(){ flash(btn,"복사됨"); }, function(){ fallback(text,btn); }); return; }
+  }catch(e){}
+  fallback(text, btn);
+}
+function fallback(text, btn){
+  var ok = false;
+  try{ var ta = document.createElement("textarea"); ta.value = text; ta.style.position="fixed"; ta.style.opacity="0"; document.body.appendChild(ta); ta.select(); ok = document.execCommand("copy"); document.body.removeChild(ta); }catch(e){}
+  flash(btn, ok ? "복사됨" : "복사 실패(직접 선택)");
+}
+function flash(btn, msg){ if(!btn) return; var o = btn.getAttribute("data-label") || btn.textContent; btn.setAttribute("data-label", o); btn.textContent = msg; setTimeout(function(){ btn.textContent = o; }, 1400); }
+
+function render(){
+  var root = document.getElementById("groups");
+  DATA.forEach(function(g){
+    var sec = el("section");
+    sec.appendChild(el("h2", null, g.title));
+    sec.appendChild(el("p", "mut", g.intro));
+    if(g.warn) sec.appendChild(el("div", "warn" + (g.danger ? " danger" : ""), "경고 · " + g.warn));
+    g.items.forEach(function(it){
+      var s = st(it.id);
+      var box = el("div", "item"); box.id = "it-" + it.id;
+      var head = el("div", "head");
+      var cb = el("input"); cb.type = "checkbox"; cb.id = "cb-" + it.id; cb.checked = !!s.done;
+      cb.addEventListener("change", function(){ s.done = cb.checked; save(); update(); });
+      var lb = el("label", null, it.t); lb.setAttribute("for", cb.id);
+      if(it.risk === "live"){ var tg = el("span", "tag", "모델 호출·비용"); lb.appendChild(tg); }
+      head.appendChild(cb); head.appendChild(lb); box.appendChild(head);
+      if(it.cmd){
+        box.appendChild(el("div", "sec", "실행"));
+        var w = el("div", "cmd"); w.appendChild(el("pre", null, it.cmd));
+        var b = el("button", null, "복사"); b.type = "button"; b.addEventListener("click", function(){ copyText(it.cmd, b); });
+        w.appendChild(b); box.appendChild(w);
+      }
+      box.appendChild(el("div", "sec", "PASS로 볼 것")); box.appendChild(el("div", null, it.pass));
+      var f = el("div", "sec", "FAIL이면 볼 문서: ");
+      it.fail.forEach(function(l, i){ var a = el("a", null, l[0]); a.href = l[1]; a.target = "_blank"; a.rel = "noopener"; if(i) f.appendChild(document.createTextNode(" · ")); f.appendChild(a); });
+      box.appendChild(f);
+      var row = el("div", "row");
+      row.appendChild(el("span", "mut", "결과"));
+      var sel = el("select"); [["","미정(BLOCKED)"],["PASS","PASS"],["FAIL","FAIL"],["BLOCKED","BLOCKED"]].forEach(function(o){ var op = el("option", null, o[1]); op.value = o[0]; sel.appendChild(op); });
+      sel.value = s.res || "";
+      sel.addEventListener("change", function(){ s.res = sel.value; if(sel.value === "PASS"){ s.done = true; cb.checked = true; } save(); update(); });
+      row.appendChild(sel); box.appendChild(row);
+      var ta = el("textarea"); ta.placeholder = "메모(사용한 turn 수, 버전, 관찰). 비밀·홈 경로 금지"; ta.value = s.note || "";
+      ta.addEventListener("input", function(){ s.note = ta.value; save(); });
+      box.appendChild(ta);
+      sec.appendChild(box);
+    });
+    root.appendChild(sec);
+  });
+}
+function allItems(){ var a = []; DATA.forEach(function(g){ g.items.forEach(function(it){ a.push([g, it]); }); }); return a; }
+function update(){
+  var all = allItems(), n = 0;
+  all.forEach(function(p){ var s = st(p[1].id); var box = document.getElementById("it-" + p[1].id);
+    if(s.done) n++;
+    if(box){ box.className = "item" + (s.res === "FAIL" ? " fail" : (s.done ? " done" : "")); }
+  });
+  var pct = all.length ? Math.round(100 * n / all.length) : 0;
+  document.getElementById("pct").textContent = pct + "%";
+  document.getElementById("cnt").textContent = n + " / " + all.length + " 항목 체크";
+  document.getElementById("pbar").style.width = pct + "%";
+}
+function report(){
+  var lines = ["AsterBraid V0.1 수동 live 확인 결과 (" + new Date().toISOString().slice(0,16).replace("T"," ") + ")"];
+  DATA.forEach(function(g){
+    lines.push(""); lines.push("[" + g.title + "]");
+    g.items.forEach(function(it){
+      var s = st(it.id); var r = s.res || (s.done ? "PASS?" : "BLOCKED(USER)");
+      lines.push("- " + it.id + " " + r + (s.done ? " [x]" : " [ ]") + (s.note ? " | " + s.note.replace(/\s*\n\s*/g, " / ") : ""));
+    });
+  });
+  return lines.join("\n");
+}
+document.getElementById("copy").addEventListener("click", function(){
+  var t = report(); document.getElementById("out").value = t; copyText(t, document.getElementById("copy"));
+});
+document.getElementById("reset").addEventListener("click", function(){
+  if(!window.confirm("체크와 메모를 모두 지울까요?")) return;
+  state = {}; try{ window.localStorage.removeItem(KEY); }catch(e){}
+  document.getElementById("groups").textContent = ""; render(); update();
+});
+load(); showStore(); render(); update();
+</script>
+</body>
+</html>

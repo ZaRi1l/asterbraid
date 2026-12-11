@@ -130,17 +130,33 @@ class AgyOverlayTest(OverlayTestBase):
                 self.assertEqual(fields["description"], '"{}"'.format(DESCRIPTIONS[role]))
                 if role == "manager":
                     self.assertEqual(fields["subagent"], "false")
-                for dropped in ("tools", "disallowedTools", "effort", "isolation", "color", "skills"):
+                    self.assertEqual(fields["tools"], "[read_file, edit_file, write_file, run_command, "
+                                                      "invoke_subagent, manage_task, send_message]")
+                else:
+                    self.assertEqual(fields["tools"], "[read_file, edit_file, write_file, run_command, manage_task]")
+                for dropped in ("disallowedTools", "effort", "isolation", "color", "skills",
+                                "commandExecutionPolicy", "excludeDefaultComponents"):
                     self.assertNotIn(dropped, fields)
         self.assertEqual(build.frontmatter("verifier").count(b"---\n"), 2)
         # Injected keys are refused by the internal renderer.
-        base = {"name": "verifier", "description": '"x"', "model": "inherit"}
+        base = {"name": "verifier", "description": '"x"', "model": "inherit", "tools": "[read_file]"}
         with self.assertRaisesRegex(build.OverlayError, "허용하지 않는 frontmatter 키"):
-            build._frontmatter_from("verifier", dict(base, tools="Read, Bash"))
+            build._frontmatter_from("verifier", dict(base, effort="high"))
+        with self.assertRaisesRegex(build.OverlayError, "허용하지 않는 frontmatter 키"):
+            build._frontmatter_from("verifier", {k: v for k, v in base.items() if k != "tools"})
         with self.assertRaisesRegex(build.OverlayError, "허용하지 않는 frontmatter 키"):
             build._frontmatter_from("verifier", dict(base, subagent="false"))
         with self.assertRaisesRegex(build.OverlayError, "허용하지 않는 frontmatter 키"):
             build._frontmatter_from("manager", base)
+
+    def test_agy_overlay_tools_names_confirmed(self):
+        """tools에는 조사 노트(AGY-DOCS2 §2)로 확인된 agy 도구 이름만 쓴다(오타는 agy를 멈출 수 있다)."""
+        confirmed = {"read_file", "edit_file", "write_file", "run_command", "invoke_subagent", "manage_task",
+                     "send_message"}
+        self.assertLessEqual(set(build.MANAGER_TOOLS) | set(build.SUBAGENT_TOOLS), confirmed)
+        self.assertNotIn("invoke_subagent", build.SUBAGENT_TOOLS)
+        for retired in ("view_file", "write_to_file", "replace_file_content"):
+            self.assertNotIn(retired, build.MANAGER_TOOLS + build.SUBAGENT_TOOLS)
         with self.assertRaisesRegex(build.OverlayError, "모르는 역할"):
             build.frontmatter("reviewer")
 

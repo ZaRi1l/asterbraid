@@ -219,10 +219,14 @@ class AgyInstallTest(InstallTestBase):
         raw.decode("ascii")
         self.assertFalse(raw.startswith(b"\xef\xbb\xbf"))
         self.assertTrue(raw.endswith(b"}\n"))
-        hooks = json.loads(raw.decode("ascii"))
-        self.assertEqual(list(hooks), ["PreToolUse", "Stop"])
+        whole = json.loads(raw.decode("ascii"))
+        # Top level = one hook *name*, not event names (AGY-DOCS2 §1-1: the event-key layout loaded nothing).
+        self.assertEqual(list(whole), ["asterbraid"])
+        hooks = whole["asterbraid"]
+        self.assertEqual(list(hooks), ["enabled", "PreToolUse", "Stop"])
+        self.assertIs(hooks["enabled"], True)
         self.assertEqual(len(hooks["PreToolUse"]), 1)
-        self.assertEqual(hooks["PreToolUse"][0]["matcher"], ".*")
+        self.assertEqual(hooks["PreToolUse"][0]["matcher"], "*")
         pre = hooks["PreToolUse"][0]["hooks"]
         self.assertEqual(len(pre), 1)
         self.assertEqual((pre[0]["type"], pre[0]["timeout"]), ("command", 10))
@@ -234,7 +238,7 @@ class AgyInstallTest(InstallTestBase):
         prefix = 'uv run --no-project --offline python "'
         self.assertEqual(pre[0]["command"], prefix + hook_path + '" pretool')
         self.assertEqual(stop["command"], prefix + hook_path + '" stop')
-        self.assertEqual(raw, (json.dumps(hooks, ensure_ascii=True, indent=2) + "\n").encode("ascii"))
+        self.assertEqual(raw, (json.dumps(whole, ensure_ascii=True, indent=2) + "\n").encode("ascii"))
         self.assertIn("\\u", raw.decode("ascii"), "non-ASCII path must be escaped")
 
         # Launchers.
@@ -472,6 +476,35 @@ class AgyInstallTest(InstallTestBase):
         self.assertEqual(result["installed"], [".agents/agents/manager.md", ".agents/agents/implementer.md",
                                                ".agents/asterbraid/ab.py", ".agents/asterbraid/manifest.json"])
 
+    def test_agy_install_upgrades_old_layout(self):
+        """N-AGYFIX2: an older install (event-key hooks.json, no `tools`) is stale in check and rewritten by install."""
+        self.install_ok()
+        hooks_path, manager_path = self.p(".agents/hooks.json"), self.p(".agents/agents/manager.md")
+        new = json.loads(hooks_path.read_text("ascii"))["asterbraid"]
+        old_hooks = (json.dumps({"PreToolUse": [dict(new["PreToolUse"][0], matcher=".*")], "Stop": new["Stop"]},
+                                ensure_ascii=True, indent=2) + "\n").encode("ascii")
+        hooks_path.write_bytes(old_hooks)
+        lines = manager_path.read_bytes().split(b"\n")
+        manager_path.write_bytes(b"\n".join(line for line in lines if not line.startswith(b"tools: ")))
+        manifest_path = self.p(".agents/asterbraid/manifest.json")
+        manifest = json.loads(manifest_path.read_text("utf-8"))
+        for rel, path in ((".agents/hooks.json", hooks_path), (".agents/agents/manager.md", manager_path)):
+            manifest["files"][rel] = hashlib.sha256(path.read_bytes()).hexdigest()
+        manifest_path.write_text(json.dumps(manifest, sort_keys=True, ensure_ascii=False, indent=2) + "\n", "utf-8")
+
+        code, out, _ = self.cli("check", self.repo)
+        self.assertEqual(code, 1)
+        self.assertEqual(json.loads(out)["problems"], [{"kind": "stale", "path": ".agents/agents/manager.md"},
+                                                       {"kind": "stale", "path": ".agents/hooks.json"}])
+        result = self.install_ok()
+        self.assertEqual(result["installed"], [".agents/agents/manager.md", ".agents/hooks.json",
+                                               ".agents/asterbraid/manifest.json"])
+        self.assertEqual(list(json.loads(hooks_path.read_text("ascii"))), ["asterbraid"])
+        self.assertIn(b"\ntools: [read_file, edit_file, write_file, run_command, invoke_subagent, manage_task, "
+                      b"send_message]\n", manager_path.read_bytes())
+        code, out, _ = self.cli("check", self.repo)
+        self.assertEqual(code, 0, out)
+
     def test_agy_install_check(self):  # IN-7
         def check(target=None):  # the agy part; the web part is checked in test_agy_install_web_launcher
             code, out, err = self.cli("check", target or self.repo)
@@ -522,7 +555,7 @@ class AgyInstallTest(InstallTestBase):
         result = self.install_ok()
         self.assertEqual(result["installed"], [".agents/hooks.json", ".agents/asterbraid/manifest.json"])
         self.assertIn(str(self.repo / ".agents" / "asterbraid" / "hook.py"),
-                      json.loads(self.p(".agents/hooks.json").read_text("ascii"))["Stop"][0]["command"])
+                      json.loads(self.p(".agents/hooks.json").read_text("ascii"))["asterbraid"]["Stop"][0]["command"])
         self.assertEqual(check()[0], 0)
 
         self.p(".agents/asterbraid/manifest.json").write_bytes(b"{broken")

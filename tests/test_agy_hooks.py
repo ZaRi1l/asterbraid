@@ -478,6 +478,24 @@ class RuleTests(unittest.TestCase):
             hit = rules.match_command(cmd)
             self.assertTrue(hit is None or hit[1].id != "R-PUSH", cmd)
 
+    def test_agy_hook_read_arg_keys(self):
+        """read 계열 인자 키(AbsolutePath·TargetFile·FilePath·path·file_path·모르는 키)와 맨 파일 이름도 검사한다."""
+        root = tmpdir()
+        for key in ("AbsolutePath", "TargetFile", "FilePath", "path", "file_path", "Unknown_Key"):
+            for value in (".env", "secret.pem", "server.KEY", ".env.local", str(root / ".env"),
+                          str(root / "sub" / ".env")):
+                for tool in ("read_file", "view_file"):
+                    with self.subTest(key=key, value=value, tool=tool):
+                        event = {"toolCall": {"name": tool, "args": {key: value}}}
+                        out = hook.decide_pretool(event, root, {})
+                        self.assertEqual(out.get("decision"), "deny")
+                        self.assertIn("[R-SECRET-FILE]", out["reason"])
+            with self.subTest(key=key, nested=True):
+                event = {"toolCall": {"name": "write_file", "args": {"Opts": {key: ".git"}}}}
+                self.assertEqual(hook.decide_pretool(event, root, {}).get("decision"), "deny")
+        ok = {"toolCall": {"name": "read_file", "args": {"TargetFile": "README.md", "StartLine": 1}}}
+        self.assertEqual(hook.decide_pretool(ok, root, {}), {})
+
     def test_agy_hook_file_rules(self):
         """HK-3: 보호 경로 쓰기·비밀 읽기 deny(상대·절대·\\·드라이브 대소문자·a/../ 형태), worktree 작업 파일은 통과."""
         root = tmpdir()
@@ -705,6 +723,21 @@ class SettingsTests(unittest.TestCase):
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60)
         self.assertEqual(proc.returncode, 0)
         self.assertEqual(out.read_bytes(), data)
+
+    def test_agy_settings_documented_file_syntax(self):
+        """AGY-DOCS2 §5-3: 쓰기 보호는 문서 문법(상대 디렉터리형, 재귀)이고 `**`를 쓰지 않는다. 거부 대상은 줄지 않는다."""
+        deny = json.loads(SETTINGS.read_bytes())["permissions"]["deny"]
+        writes = [t for t in deny if t.startswith("write_file(")]
+        self.assertEqual(writes, ["write_file({})".format(p) for p in (
+            ".git", ".agents", ".asterbraid-tmp/_agy", ".claude/hooks", ".claude/agents", ".claude/skills",
+            ".claude/previewUI", ".claude/settings.json", ".claude/settings.local.json", ".claude/asterbraid.md")])
+        self.assertIn("read_file(.env)", deny)
+        # 문서 문법으로 쓸 수 없는 비밀 대상은 그대로 남는다(훅이 실제 보호).
+        for t in ("read_file(**/.env)", "read_file(**/.env.*)", "read_file(**/*.pem)", "read_file(**/*.key)",
+                  "read_file(**/.gemini/**)"):
+            self.assertIn(t, deny)
+        commands = [t for t in deny if t.startswith("command(")]
+        self.assertEqual(commands, [rules.rule_text(r) for r in rules.COMMAND_RULES if r.decision == "deny"])
 
     def test_agy_rules_validate_rejects(self):
         """HK-5: 잘못된 규칙 문자열은 RuleError."""

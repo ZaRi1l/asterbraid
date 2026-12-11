@@ -32,8 +32,15 @@ AGENTS_DIR = ".agents/agents"
 RULES_TARGET = ".agents/rules/asterbraid.md"
 
 # Allowed frontmatter keys, in output order. "subagent" is for the manager only.
-FRONT_KEYS = ("name", "description", "model", "subagent")
+FRONT_KEYS = ("name", "description", "model", "subagent", "tools")
 MANAGER_ROLE = "manager"
+
+# agy tool names (research 2026-12-11-1609-AGY-DOCS2 §2, §5-2). An omitted `tools` gives only a small
+# read-only default set (no run_command, write_file or invoke_subagent), and a misspelled name can hang
+# agy, so only names confirmed by the docs and live reports are listed.
+MANAGER_TOOLS = ("read_file", "edit_file", "write_file", "run_command", "invoke_subagent", "manage_task",
+                 "send_message")
+SUBAGENT_TOOLS = ("read_file", "edit_file", "write_file", "run_command", "manage_task")
 
 DESCRIPTIONS = {
     "manager": "AsterBraid agy 실험판 개발 책임자. 작업을 나눠 ab.py로 배정하고 서브에이전트로 구현·검증한 뒤 통합한다. ab-agy로 시작한 세션의 메인 에이전트",
@@ -106,6 +113,8 @@ def frontmatter(role: str) -> bytes:
     fields = {"name": role, "description": '"{}"'.format(desc), "model": "inherit"}
     if role == MANAGER_ROLE:
         fields["subagent"] = "false"
+    tools = MANAGER_TOOLS if role == MANAGER_ROLE else SUBAGENT_TOOLS
+    fields["tools"] = "[{}]".format(", ".join(tools))
     return _frontmatter_from(role, fields)
 
 

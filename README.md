@@ -31,6 +31,15 @@
 
 **이 개발 저장소에는 설치하지 않는다.** 따로 만든 프로젝트(Git 저장소)에 설치한다.
 
+가장 쉬운 방법은 대화형 설치 마법사다. 새 프로젝트(빈 폴더)와 AsterBraid 없이 진행 중이던 프로젝트 둘 다 된다. 질문에 답하면 아래 1·3·4단계를 대신 한다.
+
+```
+uv run --no-project python <이 저장소>\setup-asterbraid.py
+uv run --no-project python <이 저장소>\setup-asterbraid.py --target <프로젝트 폴더> --agy --web --yes   # 묻지 않고
+```
+
+종료 코드: 0 완료, 1 중단, 2 거부(원본 템플릿 저장소 등, 아무것도 하지 않음). 손으로 하려면:
+
 ```
 # 1. 제품 하네스(Claude) 설치 — 바꿀 내용을 보이고 묻는다(--yes면 묻지 않음)
 uv run --no-project python <이 저장소>\asterbraid\asterbraid.py install <프로젝트 폴더>

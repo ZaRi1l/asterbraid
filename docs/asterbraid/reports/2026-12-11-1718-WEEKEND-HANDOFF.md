@@ -4,6 +4,14 @@
 - 출처: 오늘 세션(사용자 수동 테스트 결과·작업 상태), `research/2026-12-11-1609-AGY-DOCS2.md`
 - 관련 작업: N-AGYFIX2, SETUP-WIZARD, WEB-LAUNCH, M2-LIVE
 
+## 0. 퇴근 뒤 진행 결과 (19:15, manager)
+- [확인] SETUP-WIZARD 통합: 879fd5b (전체 테스트 594 PASS, verifier 1/1).
+- [확인] N-AGYFIX2 통합: 0d6f8f5 (0307b9b, 전체 테스트 597 PASS, verifier 2/2 PASS, live 결과 문서·capabilities 3개 supported 반영).
+- README에 설치 마법사 절 추가.
+- 푸시: `integration`과 `main`(fast-forward, `integration:main`). 결과는 이 줄 아래 '푸시 결과'에 적는다.
+- 남은 일: N-DESIGN 설계 문서 개정(`tools` 허용·no-match allow·hooks.json 레이아웃), run_command 폴백 강화(verifier 메모), Stop 훅 실제 실행 live 확인, `--settings` 효력·L-2/L-4~L-8/L-11, W-2, v0.1.1 태그 여부(사용자).
+- 되돌릴 것(사용자): `git update-index --no-skip-worktree .claude/settings.json` 후 `git checkout -- .claude/settings.json`(푸시 deny 복구).
+
 ## 1. 상태 요약
 | 항목 | 상태 | 위치 |
 |---|---|---|

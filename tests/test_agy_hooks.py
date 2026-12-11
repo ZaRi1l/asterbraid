@@ -108,10 +108,12 @@ def file_event(tool: str, path: str, cwd=None) -> dict:
 
 
 def assert_no_allow(tc: unittest.TestCase, out) -> None:
+    """허용은 정확히 {"decision": "allow"}만(agy 1.5.29는 decision 없는 {}를 거부로 처리). 권한을 넓히는 값은 없다."""
     tc.assertIsInstance(out, dict)
-    if out != {}:
-        tc.assertEqual(set(out), {"decision", "reason"}, out)
-        tc.assertIn(out["decision"], ("deny", "ask"))
+    if out == {"decision": "allow"}:
+        return
+    tc.assertEqual(set(out), {"decision", "reason"}, out)
+    tc.assertIn(out["decision"], ("deny", "ask"))
     text = json.dumps(out, ensure_ascii=True)
     for word in FORBIDDEN_OUT:
         tc.assertNotIn(word, text)
@@ -284,7 +286,7 @@ class HookProcessTests(unittest.TestCase):
             self.assertEqual(obj["decision"], "deny", data[:40])
             self.assertIn("내부 오류", obj["reason"])
         rc, out, _ = run_hook("pretool", bom_ok, env)
-        self.assertEqual((rc, one_json(self, out)), (0, {}))
+        self.assertEqual((rc, one_json(self, out)), (0, hook.ALLOW))
         rc, out, _ = run_hook("pretool", bom_push, env)
         obj = one_json(self, out)
         self.assertEqual(obj["decision"], "deny")
@@ -337,17 +339,19 @@ class HookProcessTests(unittest.TestCase):
             outs.append(hook.handle("pretool", json.dumps(ev).encode(), {}, root=root))
         for out in outs:
             assert_no_allow(self, out)
-        # 비매치는 판정 없음 {} (프로세스 출력 그대로)
+        # 비매치는 명시 허용 {"decision": "allow"} 하나뿐(agy 1.5.29 live: {}는 거부로 처리됨)
         env = clean_env(ASTERBRAID_AGY_ROOT=str(root))
         for ev in (cmd_event("git status"), file_event("read_file", "src/a.py", root),
                    {"toolCall": {"name": "foo_tool", "args": {"q": "hello"}}}):
             rc, out, _ = run_hook("pretool", json.dumps(ev).encode(), env)
             self.assertEqual(rc, 0)
-            self.assertEqual(out.strip(), b"{}")
+            self.assertEqual(out.strip(), b'{"decision": "allow"}')
         # 소스 정적 검사
-        lit = re.compile(r"""["'](allow|auto_approve|force_ask|deny_unless_prior_grant|permissionOverrides|overwrite)["']""")
+        lit = re.compile(r"""["'](auto_approve|force_ask|deny_unless_prior_grant|permissionOverrides|overwrite)["']""")
         for src in sorted(HOOKS.glob("*.py")):
             self.assertIsNone(lit.search(src.read_text(encoding="utf-8")), src.name)
+        allow_lits = re.findall(r"""["']allow["']""", (HOOKS / "hook.py").read_text(encoding="utf-8"))
+        self.assertEqual(len(allow_lits), 1, "allow 리터럴은 hook.ALLOW 하나뿐")
 
     def test_agy_hook_utf8(self):
         """HK-14: 한글 경로·공백 루트, 한글 reason이 JSON 디코드 뒤 원문과 같다."""
@@ -368,9 +372,9 @@ class HookProcessTests(unittest.TestCase):
         self.assertEqual(obj["decision"], "deny")
         self.assertIn("[R-PROTECTED-WRITE]", obj["reason"])
         self.assertIn("고치지 않는다", obj["reason"])
-        self.assertEqual(run(file_event("write_file", str(root / "src" / "한글.py"), root)), {})
-        self.assertEqual(run(file_event("read_file", "문서/설명.md", root)), {})
-        self.assertEqual(run(cmd_event('git commit -m "한글 메시지"')), {})
+        self.assertEqual(run(file_event("write_file", str(root / "src" / "한글.py"), root)), hook.ALLOW)
+        self.assertEqual(run(file_event("read_file", "문서/설명.md", root)), hook.ALLOW)
+        self.assertEqual(run(cmd_event('git commit -m "한글 메시지"')), hook.ALLOW)
 
     def test_agy_hook_writes_no_command_text(self):
         """HK-16: 명령·오류 본문이 훅 데이터 파일에 남지 않고 stderr가 비어 있다."""
@@ -437,7 +441,7 @@ class RuleTests(unittest.TestCase):
                     self.assertRegex(out["reason"], r"^AsterBraid\(agy\) 거부 \[" + re.escape(rid) + r"(-\d)?\]: ")
             for cmd in never:
                 with self.subTest(rule=rid, never=cmd):
-                    self.assertEqual(self.decide(cmd), {})
+                    self.assertEqual(self.decide(cmd), hook.ALLOW)
         for rid, cmd in ASK_VECTORS:
             with self.subTest(ask=cmd):
                 out = self.decide(cmd)
@@ -445,7 +449,7 @@ class RuleTests(unittest.TestCase):
                 self.assertTrue(out["reason"].startswith(f"AsterBraid(agy) 확인 [{rid}]: "))
         for cmd in ASK_NOT:
             with self.subTest(ask_not=cmd):
-                self.assertEqual(self.decide(cmd), {})
+                self.assertEqual(self.decide(cmd), hook.ALLOW)
         for rid, cmd in EXTRA_DENY:
             with self.subTest(extra=cmd):
                 self.assertIn(f"[{rid}]", self.decide(cmd)["reason"])
@@ -487,10 +491,10 @@ class RuleTests(unittest.TestCase):
 
         for key in ("CommandLine", "commandLine", "commandline", "command", "Command", "cmd", "CMD"):
             with self.subTest(key=key):
-                self.assertEqual(decide({key: "git status", "WaitMsBeforeAsync": 0}), {})
+                self.assertEqual(decide({key: "git status", "WaitMsBeforeAsync": 0}), hook.ALLOW)
                 self.assertEqual(decide({key: "git push", "Cwd": "x"})["decision"], "deny")
         self.assertEqual(decide({"Other": "git push", "WaitMsBeforeAsync": 5})["decision"], "deny")
-        self.assertEqual(decide({"Other": "git status"}), {})
+        self.assertEqual(decide({"Other": "git status"}), hook.ALLOW)
         for args in ({}, {"a": "git status", "b": "x"}, {"n": 1}, {"CommandLine": 3, "x": "git status"}):
             with self.subTest(args=args):
                 with self.assertRaises(hook.InputError):
@@ -526,7 +530,7 @@ class RuleTests(unittest.TestCase):
                 event = {"toolCall": {"name": "write_file", "args": {"Opts": {key: ".git"}}}}
                 self.assertEqual(hook.decide_pretool(event, root, {}).get("decision"), "deny")
         ok = {"toolCall": {"name": "read_file", "args": {"TargetFile": "README.md", "StartLine": 1}}}
-        self.assertEqual(hook.decide_pretool(ok, root, {}), {})
+        self.assertEqual(hook.decide_pretool(ok, root, {}), hook.ALLOW)
 
     def test_agy_hook_file_rules(self):
         """HK-3: 보호 경로 쓰기·비밀 읽기 deny(상대·절대·\\·드라이브 대소문자·a/../ 형태), worktree 작업 파일은 통과."""
@@ -564,7 +568,7 @@ class RuleTests(unittest.TestCase):
                            ("write_file", ".envrc.example"), ("write_file", str(tmpdir() / ".git" / "config")),
                            ("view_file", ".claude/hooks/sched.py"), ("write_file", ".claude/worktrees/agy-X/.claude/x.md")):
             with self.subTest(free=path, tool=tool):
-                self.assertEqual(decide(tool, path), {})
+                self.assertEqual(decide(tool, path), hook.ALLOW)
         # 기준 폴더: cwd → workspacePaths[0] → root
         ev = {"toolCall": {"name": "write_file", "args": {"TargetFile": "./config"}}, "workspacePaths": [str(root / ".git")]}
         self.assertEqual(hook.decide_pretool(ev, root, {})["decision"], "deny")

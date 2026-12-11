@@ -164,9 +164,14 @@ def _base(event: dict, root: Path) -> Path:
     return Path(base) if os.path.isabs(base) else root / base
 
 
+# agy 1.5.29 live: `decision` 없는 `{}`를 사유 없는 거부로 처리했다(문서상 decision 필수).
+# 규칙에 안 걸리면 명시 allow를 낸다. auto_approve·permissionOverrides는 내지 않는다(권한을 넓히지 않음).
+ALLOW = {"decision": "allow"}
+
+
 def _verdict(hit) -> dict:
     if hit is None:
-        return {}
+        return dict(ALLOW)
     decision, rule = hit
     if decision == "deny":
         return {"decision": "deny", "reason": f"AsterBraid(agy) 거부 [{rule.id}]: {rule.why} {rule.instead}".rstrip()}
@@ -193,9 +198,9 @@ def decide_pretool(event: dict, root: Path, environ) -> dict:
 
 
 def _checked_pretool(out) -> dict:
-    """출력 불변 조건: `{}` 또는 decision이 deny·ask인 {decision, reason}뿐이다."""
-    if out == {}:
-        return {}
+    """출력 불변 조건: ALLOW(명시 허용) 또는 decision이 deny·ask인 {decision, reason}뿐이다."""
+    if out == ALLOW:
+        return dict(ALLOW)
     if (isinstance(out, dict) and set(out) == {"decision", "reason"} and out["decision"] in PRETOOL_DECISIONS
             and isinstance(out["reason"], str)):
         return out

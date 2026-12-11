@@ -57,6 +57,7 @@ web = _load_web_launcher()
 TOOL = "install"
 ASTERBRAID_DIR = ".agents/asterbraid"
 HOOKS_JSON = ".agents/hooks.json"
+HOOK_NAME = "asterbraid"
 CMD_LAUNCHER = ".agents/asterbraid/ab-agy.cmd"
 SH_LAUNCHER = ".agents/asterbraid/ab-agy"
 MANIFEST = ".agents/asterbraid/manifest.json"
@@ -217,16 +218,33 @@ def owner_status(root: Path):
 # ---------------------------------------------------------------- generated content
 
 def HOOKS_LAYOUT(hook_path: str) -> dict:
-    """The only place that knows the hooks.json layout (top-level event keys: §10 A-3, unverified)."""
+    """The only place that knows the hooks.json layout.
+
+    agy maps hook *names* to event configurations (research 2026-12-11-1609-AGY-DOCS2 §1-1, §5-1):
+    the top level is one hook named "asterbraid", not event names (the old layout loaded nothing).
+    """
     command = 'uv run --no-project --offline python "{}" '.format(hook_path)
     return {
-        "PreToolUse": [
-            {"matcher": ".*", "hooks": [{"type": "command", "command": command + "pretool", "timeout": 10}]},
-        ],
-        "Stop": [
-            {"type": "command", "command": command + "stop", "timeout": 20},
-        ],
+        HOOK_NAME: {
+            "enabled": True,
+            "PreToolUse": [
+                {"matcher": "*", "hooks": [{"type": "command", "command": command + "pretool", "timeout": 10}]},
+            ],
+            "Stop": [
+                {"type": "command", "command": command + "stop", "timeout": 20},
+            ],
+        },
     }
+
+
+def _hooks_layout_current(data: bytes) -> bool:
+    """False for an older install (top-level event keys) or any layout other than the current one."""
+    try:
+        obj = json.loads(data.decode("utf-8"))
+    except ValueError:
+        return False
+    return (isinstance(obj, dict) and list(obj) == [HOOK_NAME] and isinstance(obj[HOOK_NAME], dict)
+            and set(obj[HOOK_NAME]) == set(HOOKS_LAYOUT("x")[HOOK_NAME]))
 
 
 def hooks_json_bytes(root: Path) -> bytes:
@@ -527,6 +545,10 @@ def do_check(root: Path):
             problems.append({"kind": "missing", "path": rel})
         elif manifest["files"].get(rel) != _sha256(path.read_bytes()):
             problems.append({"kind": "modified", "path": rel})
+        elif rel == HOOKS_JSON and not _hooks_layout_current(path.read_bytes()):
+            problems.append({"kind": "stale", "path": rel})
+        elif rel in AGENT_FILES and not path.read_bytes().startswith(build.frontmatter(Path(rel).stem)):
+            problems.append({"kind": "stale", "path": rel})  # older frontmatter (e.g. no `tools`)
     current = build.source_hashes(root)
     for rel in sorted(set(current) | set(manifest["sources"])):
         if current.get(rel) != manifest["sources"].get(rel):

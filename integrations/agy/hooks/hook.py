@@ -4,7 +4,7 @@
     hook.py pretool|stop        (stdin: agy 훅 입력 JSON, stdout: JSON 객체 하나)
 
 - 항상 exit 0이고 stdout에 ASCII JSON 객체 정확히 하나를 쓴다. stderr에는 쓰지 않는다.
-- PreToolUse: 규칙에 맞으면 deny 또는 ask, 맞지 않으면 판정 없음 `{}`(개정 1 N-9).
+- PreToolUse: 규칙에 맞으면 deny 또는 ask, 맞지 않으면 명시 허용 ALLOW(agy 1.5.29 live: `{}`는 사유 없는 거부로 처리됐다).
   출력 decision은 deny·ask 둘뿐이고 권한을 넓히는 값은 어떤 경로로도 내지 않는다. 내부 오류는 deny.
 - Stop: 제출됐는데(VERIFYING) 그 커밋의 전체 테스트 보고서가 없는 작업이 있으면 대화별 상한(3) 안에서
   continue. 계정 오류·사용자 중단·오류 종료에서는 계속시키지 않는다.
@@ -102,9 +102,52 @@ def _write_atomic(path: Path, obj: dict) -> None:
 
 # ---------- PreToolUse ----------
 
-def internal_pretool(exc_name: str) -> dict:
+def internal_pretool(exc_name: str, shape: str = "") -> dict:
     return {"decision": "deny",
-            "reason": f"AsterBraid(agy) 훅 내부 오류로 막았다({exc_name}). install.py check로 설치를 확인한다"}
+            "reason": f"AsterBraid(agy) 훅 내부 오류로 막았다({exc_name}){shape}. install.py check로 설치를 확인한다"}
+
+
+def _key_names(obj) -> str:
+    """키 이름만(값은 절대 넣지 않는다), 정렬, 최대 20개·각 40자."""
+    names = sorted(str(k)[:40] for k in obj)[:20]
+    return "[" + ",".join(names) + "]"
+
+
+def input_shape(event) -> str:
+    """진단용: 내부 오류 사유에 붙일 입력 모양(키 이름만)."""
+    try:
+        if not isinstance(event, dict):
+            return ""
+        tool_call = event.get("toolCall")
+        if not isinstance(tool_call, dict):
+            return " event-keys=" + _key_names(event)
+        args = tool_call.get("args")
+        if not isinstance(args, dict):
+            return " toolCall-keys=" + _key_names(tool_call)
+        return " keys=" + _key_names(args)
+    except BaseException:  # noqa: BLE001
+        return ""
+
+
+_COMMAND_KEYS = ("commandline", "command", "cmd")
+
+
+def command_of(args: dict) -> str:
+    """run_command 명령 문자열. 알려진 키(대소문자 무시)가 먼저, 없으면 문자열 인자가 정확히 하나일 때 그것."""
+    lowered = {}
+    for k, v in args.items():
+        if isinstance(k, str):
+            lowered.setdefault(k.lower(), v)
+    for key in _COMMAND_KEYS:
+        if key in lowered:
+            cmd = lowered[key]
+            if not isinstance(cmd, str):
+                raise InputError("명령 문자열이 없다")
+            return cmd
+    strings = [v for v in args.values() if isinstance(v, str)]
+    if len(strings) == 1:
+        return strings[0]
+    raise InputError("명령 문자열이 없다")
 
 
 def _base(event: dict, root: Path) -> Path:
@@ -121,9 +164,14 @@ def _base(event: dict, root: Path) -> Path:
     return Path(base) if os.path.isabs(base) else root / base
 
 
+# agy 1.5.29 live: `decision` 없는 `{}`를 사유 없는 거부로 처리했다(문서상 decision 필수).
+# 규칙에 안 걸리면 명시 allow를 낸다. auto_approve·permissionOverrides는 내지 않는다(권한을 넓히지 않음).
+ALLOW = {"decision": "allow"}
+
+
 def _verdict(hit) -> dict:
     if hit is None:
-        return {}
+        return dict(ALLOW)
     decision, rule = hit
     if decision == "deny":
         return {"decision": "deny", "reason": f"AsterBraid(agy) 거부 [{rule.id}]: {rule.why} {rule.instead}".rstrip()}
@@ -143,21 +191,16 @@ def decide_pretool(event: dict, root: Path, environ) -> dict:
     if not isinstance(name, str) or not isinstance(args, dict):
         raise InputError("toolCall.name·args 형식이 아니다")
     if name.lower() == "run_command":
-        cmd = args.get("CommandLine")
-        if cmd is None:
-            cmd = args.get("command")
-        if not isinstance(cmd, str):
-            raise InputError("명령 문자열이 없다")
-        hit = agy_rules.match_command(cmd)
+        hit = agy_rules.match_command(command_of(args))
     else:
         hit = agy_rules.match_file(name, agy_rules.extract_paths(args, _base(event, root)), root)
     return _verdict(hit)
 
 
 def _checked_pretool(out) -> dict:
-    """출력 불변 조건: `{}` 또는 decision이 deny·ask인 {decision, reason}뿐이다."""
-    if out == {}:
-        return {}
+    """출력 불변 조건: ALLOW(명시 허용) 또는 decision이 deny·ask인 {decision, reason}뿐이다."""
+    if out == ALLOW:
+        return dict(ALLOW)
     if (isinstance(out, dict) and set(out) == {"decision", "reason"} and out["decision"] in PRETOOL_DECISIONS
             and isinstance(out["reason"], str)):
         return out
@@ -357,11 +400,12 @@ def decide_stop(event: dict, root: Path, environ, now: datetime, run_core=None, 
 
 def handle(event_name: str, data, environ, root=None, now=None, run_core=None, read_file=None) -> dict:
     if event_name == "pretool":
+        event = None
         try:
             event = parse_input(data)
             return _checked_pretool(decide_pretool(event, root or find_root(environ), environ))
         except BaseException as exc:  # noqa: BLE001
-            return internal_pretool(type(exc).__name__)
+            return internal_pretool(type(exc).__name__, input_shape(event))
     if event_name == "stop":
         try:
             root = root or find_root(environ)

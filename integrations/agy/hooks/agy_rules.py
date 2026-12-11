@@ -132,16 +132,22 @@ _GEMINI_WHY = "agy 자격·전역 설정(.gemini)에 접근하지 않는다(계�
 _WRITE_WHY = "AsterBraid·Git 관리 파일(.git·.agents·.claude 설정·훅 데이터)을 고치지 않는다."
 _WRITE_INSTEAD = "작업 파일은 worktree 안에서 고치고, 상태는 ab.py로 바꾼다."
 
+# --settings file rules use the documented agy syntax (research 2026-12-11-1609-AGY-DOCS2 §3-9, §5-3):
+# a path relative to the workspace root, and a directory path covers everything under it. The docs show
+# no `**` glob, so `.env` in a subfolder, `.env.*`, `*.pem`, `*.key` and `.gemini` have no documented
+# form; their old glob rules stay (agy may ignore them) and the PreToolUse hook (match_file) is the
+# real guard for every target here. Settings are only a secondary layer.
 FILE_RULES = (
+    Rule("R-SECRET-FILE", "deny", "read", ".env", _SECRET_WHY, ""),
     Rule("R-SECRET-FILE", "deny", "read", "**/.env", _SECRET_WHY, ""),
     Rule("R-SECRET-FILE", "deny", "read", "**/.env.*", _SECRET_WHY, ""),
     Rule("R-SECRET-FILE", "deny", "read", "**/*.pem", _SECRET_WHY, ""),
     Rule("R-SECRET-FILE", "deny", "read", "**/*.key", _SECRET_WHY, ""),
     Rule("R-GEMINI", "deny", "read", "**/.gemini/**", _GEMINI_WHY, ""),
 ) + tuple(
-    Rule("R-PROTECTED-WRITE", "deny", "write", glob, _WRITE_WHY, _WRITE_INSTEAD)
-    for glob in (".git/**", ".agents/**", ".asterbraid-tmp/_agy/**", ".claude/hooks/**", ".claude/agents/**",
-                 ".claude/skills/**", ".claude/previewUI/**", ".claude/settings.json",
+    Rule("R-PROTECTED-WRITE", "deny", "write", path, _WRITE_WHY, _WRITE_INSTEAD)
+    for path in (".git", ".agents", ".asterbraid-tmp/_agy", ".claude/hooks", ".claude/agents",
+                 ".claude/skills", ".claude/previewUI", ".claude/settings.json",
                  ".claude/settings.local.json", ".claude/asterbraid.md")
 )
 
@@ -211,7 +217,11 @@ _SEP = re.compile(r"[\\/]+")
 
 
 def extract_paths(args, base: Path) -> list:
-    """args를 깊이 5, 문자열 200개까지 훑어 경로처럼 보이는 문자열을 base 기준 정규화 경로로 모은다."""
+    """args를 깊이 5, 문자열 200개까지 훑어 한 줄 문자열 전부를 base 기준 정규화 경로로 모은다.
+
+    agy read_file 등의 인자 키 이름(AbsolutePath·TargetFile·FilePath·path·file_path …)은 문서에 없으므로
+    키 이름에 기대지 않는다. `/`·`\\`가 없는 맨 파일 이름(`secret.pem`)도 경로 후보다(fail closed).
+    """
     out = []
     budget = [_MAX_STRINGS]
 
@@ -220,8 +230,7 @@ def extract_paths(args, base: Path) -> list:
             return
         if isinstance(v, str):
             budget[0] -= 1
-            if (v and len(v) <= _MAX_PATH_LEN and "\n" not in v and "\r" not in v
-                    and ("/" in v or "\\" in v or v.startswith("."))):
+            if v.strip() and len(v) <= _MAX_PATH_LEN and "\n" not in v and "\r" not in v:
                 p = v if os.path.isabs(v) else os.path.join(str(base), v)
                 out.append(Path(os.path.normpath(p)))
         elif isinstance(v, dict):

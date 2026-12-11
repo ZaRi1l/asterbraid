@@ -38,14 +38,17 @@ AGY_CORE = "docs/asterbraid/research/2026-12-10-1445-M0-AGY-CORE.md"
 NDES = "docs/asterbraid/design/2026-12-10-1645-N-DESIGN.md"
 M1C = "docs/asterbraid/design/2026-12-10-1606-M1-CORE-DESIGN.md"
 M1_PIN = "docs/asterbraid/research/2026-12-10-1607-M1-PIN.md"
+LIVE = "integrations/agy/LIVE-CHECKLIST.md"
+# rows confirmed by the 2026-12-11 agy live run (N-AGYFIX2); every other native-agy row stays not supported
+LIVE_SUPPORTED = {("native-agy", "agy", "*", c) for c in ("session-effort", "project-hooks-load", "pretooluse-deny")}
 
 # (mode, provider, role, capability) -> (value, evidence). M1-EFFORT §4.6 three rows + N-DESIGN §5.8.
 EXPECTED = {
     ("legacy-claude", "claude-code", "*", "per-role-effort"): ("unverified", M1_PIN),
     ("native-agy", "agy", "*", "per-role-effort"): ("unsupported", N_DOCS),
-    ("native-agy", "agy", "*", "session-effort"): ("unverified", N_DOCS),
-    ("native-agy", "agy", "*", "project-hooks-load"): ("unverified", N_DOCS),
-    ("native-agy", "agy", "*", "pretooluse-deny"): ("unverified", N_DOCS),
+    ("native-agy", "agy", "*", "session-effort"): ("supported", LIVE),
+    ("native-agy", "agy", "*", "project-hooks-load"): ("supported", LIVE),
+    ("native-agy", "agy", "*", "pretooluse-deny"): ("supported", LIVE),
     ("native-agy", "agy", "*", "hook-fail-closed"): ("unsupported", N_DOCS),
     ("native-agy", "agy", "*", "stop-continue-gate"): ("unverified", N_DOCS),
     ("native-agy", "agy", "*", "settings-deny"): ("unverified", N_DOCS),
@@ -238,8 +241,9 @@ class CapabilitiesRepoTableTest(unittest.TestCase):
             value, evidence = EXPECTED[key]
             self.assertEqual(self.by_key[key]["value"], value)
             self.assertEqual(self.by_key[key]["evidence"], evidence)
-            self.assertEqual(self.by_key[key]["checkedAt"], "2026-12-10")
-        self.assertEqual([r for r in self.rows if r["mode"] == "native-agy" and r["value"] == "supported"], [])
+            self.assertEqual(self.by_key[key]["checkedAt"], "2026-12-11" if evidence == LIVE else "2026-12-10")
+        self.assertEqual({(r["mode"], r["provider"], r["role"], r["capability"]) for r in self.rows
+                          if r["mode"] == "native-agy" and r["value"] == "supported"}, LIVE_SUPPORTED)
         raw = CAP_JSON.read_bytes()
         self.assertFalse(raw.startswith(b"\xef\xbb\xbf"))
 
@@ -254,12 +258,16 @@ class CapabilitiesRepoTableTest(unittest.TestCase):
             with self.subTest(key=key):
                 self.assertEqual(row["value"], value)
                 self.assertEqual(row["evidence"], evidence)
-                self.assertEqual(row["checkedAt"], "2026-12-10" if evidence else None)
+                self.assertEqual(row["checkedAt"], ("2026-12-11" if evidence == LIVE else "2026-12-10") if evidence else None)
                 self.assertTrue(row["note"].strip())
                 if evidence:
                     self.assertTrue((REPO / evidence).is_file(), evidence)
         for row in native:
             self.assertEqual(row["provider"], "agy")
+            key = (row["mode"], row["provider"], row["role"], row["capability"])
+            if key in LIVE_SUPPORTED:
+                self.assertTrue(caps.is_supported(self.rows, "native-agy", "agy", row["role"], row["capability"]))
+                continue
             self.assertNotEqual(row["value"], "supported")
             self.assertFalse(caps.is_supported(self.rows, "native-agy", "agy", row["role"], row["capability"]))
             if row["value"] == "unsupported":

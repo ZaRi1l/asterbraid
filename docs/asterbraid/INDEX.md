@@ -4,8 +4,9 @@
 | 항목 | 상태 | 담당 | 비고 |
 |---|---|---|---|
 | V0.1 (M1 → N agy 단독판 → W 웹 관제 → M2·M4 Paseo 결정론) | **게이트 완료, 로컬 태그 `v0.1.0`(7335107 뒤 문서 커밋)**. 출시 승인: 사용자 2026-12-11 | manager | [V01-GATE](research/v01-gate/2026-12-11-1015-V01-GATE.md), [출시 노트](../user/v0.1-release-notes.md) |
-| push(`integration`, 태그 `v0.1.0`)·`main` 반영 | 사용자 | 사용자 | 에이전트는 push하지 않는다 |
-| 수동 확인: agy L-0~L-11, M2-LIVE, M5, 웹 TTY 2건 | BLOCKED(USER) | 사용자 | [체크리스트 HTML](../user/v0.1-manual-checklist.html). agy는 `D:\personal\tmp\e2e-agy`(저장소 밖)에서 |
+| push(`integration`, 태그 `v0.1.0`)·`main` 반영 | `integration` 9b331fc까지 push됨. `main` fast-forward는 사용자 | 사용자 | [주말 인계](reports/2026-12-11-1718-WEEKEND-HANDOFF.md) |
+| WEB-LAUNCH(ab-web)·SETUP-WIZARD(설치 마법사)·N-AGYFIX2(agy live 결함) | 통합 c3138d6·879fd5b·0d6f8f5 | manager | agy live 재테스트 PASS(1db83d2). 후속: N-DESIGN 계약 개정, run_command 폴백 강화, Stop 훅 실행·`--settings` 효력 live |
+| 수동 확인: agy L-2·L-4~L-8·L-11(L-1·L-3·L-9·L-10 PASS 2026-12-11), M2-LIVE, M5, 웹 W-2 | BLOCKED(USER) | 사용자 | [체크리스트 HTML](../user/v0.1-manual-checklist.html). agy는 `D:\personal\tmp\e2e-agy`(저장소 밖)에서 |
 | AB-031 3자 혼합 E2E | V0.2 이후로 미룸(D-51, 위임 추천안 A) | manager | V01-GATE §8.1 |
 | M2-LIVE 예산 원장(`tests/live/budget.py` 없음) | 사용자 결정 대기 | 사용자 | V01-GATE §7 |
 | V0.2 (Antigravity로 개발 전환, hardening 23항목) | 다음 | manager/사용자 | [V02-PLAN](research/v02-plan/2026-12-11-0542-V02-PLAN.md), D-50 |
@@ -17,6 +18,7 @@
 |---|---|---|
 | [research/v01-gate/2026-12-11-1015-V01-GATE.md](research/v01-gate/2026-12-11-1015-V01-GATE.md) | V0.1 출시 게이트 증거 | 현행 |
 | [research/m1-gate/2026-12-11-0733-M1-CLOSE.md](research/m1-gate/2026-12-11-0733-M1-CLOSE.md) | M1 게이트 증거 | 현행 |
+| [reports/2026-12-11-1718-WEEKEND-HANDOFF.md](reports/2026-12-11-1718-WEEKEND-HANDOFF.md) | 주말 인계(agy 재테스트·통합 3건) | 현행 |
 | [reports/2026-12-11-0830-OVERNIGHT.md](reports/2026-12-11-0830-OVERNIGHT.md) | 밤사이 진행 보고 | 현행 |
 | [../user/v0.1-release-notes.md](../user/v0.1-release-notes.md), [../user/migration.md](../user/migration.md), [../user/v0.1-manual-checklist.html](../user/v0.1-manual-checklist.html) | V0.1 사용자 문서 | 현행 |
 | [research/v02-plan/2026-12-11-0542-V02-PLAN.md](research/v02-plan/2026-12-11-0542-V02-PLAN.md) | V0.2 계획·후속 hardening 23항목 | 현행 |

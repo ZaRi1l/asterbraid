@@ -1,0 +1,63 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python-core-and-integrations:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, windows-latest]
+        python: ["3.8", "3.12"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Run unit & integration tests
+        run: python -m unittest discover -s tests -p "test*.py" -v
+      - name: Run Core M1 tests
+        run: python tests/legacy_mirror.py --set core
+      - name: Run Legacy regression tests
+        run: python tests/legacy_mirror.py --set legacy --expect 218
+
+  paseo-node:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Run Paseo deterministic tests
+        run: node integrations/paseo/test/run.ts python3
+
+  claude-mod:
+    runs-on: ubuntu-22.04
+    env:
+      CLAUDE_CODE_VERSION: 2.1.331
+      DISABLE_AUTOUPDATER: 1
+      CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: 1
+      MOD: asterbraid/.claude/skills/asterbraid-dashboard
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install pinned Claude Code CLI
+        run: npm install -g "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION" && claude --version
+      - name: Validate & test Claude Code Pane Mod
+        run: |
+          claude plugin validate "$MOD"
+          claude plugin test "$MOD"

@@ -82,8 +82,23 @@ from sched_view import *  # noqa: E402,F401,F403
 def store(root: Path, write: bool = True, recovery_read: bool = False):
     """상태를 잠그고 읽는다. 블록이 예외 없이 끝났을 때만 원자적으로 기록하고, 이어서 스냅샷을 기록한다."""
     d = state_dir(root)
-    d.mkdir(parents=True, exist_ok=True)
-    with FileLock(d / "state.lock", timeout=30, stale=120):
+    lock_cm = None
+    if write:
+        d.mkdir(parents=True, exist_ok=True)
+        fl = FileLock(d / "state.lock", timeout=30, stale=120)
+        fl.acquire()
+        lock_cm = fl
+    else:
+        try:
+            d.mkdir(parents=True, exist_ok=True)
+            fl = FileLock(d / "state.lock", timeout=30, stale=120)
+            fl.acquire()
+            lock_cm = fl
+        except (PermissionError, Refused):
+            # 읽기 전용 샌드박스(.git 쓰기 제한)에서도 원자적 교체되는 state.json 조회는 허용한다
+            lock_cm = None
+
+    try:
         path = d / "state.json"
         st = json.loads(path.read_text(encoding="utf-8")) if path.exists() else \
             {"version": 1, "integration_branch": None, "limits": {}, "tasks": {}}
@@ -99,6 +114,9 @@ def store(root: Path, write: bool = True, recovery_read: bool = False):
             st["engine"] = ENGINE
             atomic_write(path, st)
             write_snapshot(root, st)
+    finally:
+        if lock_cm is not None:
+            lock_cm.release()
 
 
 # ---------- 호출자 확인 (M1-OWN, M1-CORE-DESIGN §4·§5.1·§5.4) ----------
@@ -730,7 +748,7 @@ def cmd_dashboard(a, root, cfg):
     page = template.replace(DATA_SLOT, DATA_SLOT.replace("__AUTO_DATA__", blob), 1)
     out = preview_dir(root) / "index.html"
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(page, encoding="utf-8")
+    atomic_write_text(out, page)
     return {"dashboard": str(out), "awaiting_approval": data["awaiting"], "decisions_open": data["decisions_open"]}
 
 
@@ -990,12 +1008,22 @@ def cmd_status(a, root, cfg):
         if not a.brief or tasks:
             print(f"통합 브랜치: {st['integration_branch']}  슬롯: " +
                   ", ".join(f"{p} {v['used']}/{v['limit']}" for p, v in slots.items()))
-            for t in sorted(tasks, key=lambda t: t["id"]):
+            visible_tasks = tasks
+            if a.brief:
+                terminal = ("COMPLETED", "CANCELLED")
+                summary = {**counts, **{state: counts.get(state, 0) for state in terminal}}
+                print("상태 집계: " + ", ".join(f"{state}={summary[state]}" for state in sorted(summary)))
+                visible_tasks = [t for t in tasks if t["state"] not in terminal]
+            for t in sorted(visible_tasks, key=lambda t: t["id"]):
                 extra = f" ← {t['deps']}" if t["deps"] and t["state"] in ("PENDING", "READY") else ""
                 why = f"  ({t['reason'][:70]})" if t["state"] in ("BLOCKED", "RETRY") and t["reason"] else ""
                 print(f"  {t['id']:<10} {t['state']:<15} {t['profile']:<9} {t['risk']:<6} "
                       f"재시도 {t['retries']}  {t['title'][:40]}{extra}{why}")
             print(f"지금 시작할 수 있는 구현 작업: {out['ready_now']}")
+            if a.brief:
+                followup = sorted({item["id"] for item in attention(st) if item["state"] == "PREVIEW_FOLLOWUP"})
+                if followup:
+                    print(f"미리보기 후속 수정 요청: {followup} (sched next에서 상세 확인)")
         if st["paused"]:
             print(f"새 배정 일시 중지: {st['paused'].get('reason') or '사유 없음'} (sched resume)")
         pol = decision_policy(st)

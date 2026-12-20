@@ -135,3 +135,54 @@ test('읽기 전용에서도 색은 고르지만 결정 위임과 적용은 숨�
   expect(await ui.find({ key: 'decision-mode-apply' })).toBeUndefined()
   await ui.unmount()
 })
+
+test('Pane language is independent, persisted, and does not issue scheduler commands', async ($, on) => {
+  const argv = setup(on)
+  await start($)
+  let ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect((await ui.find({ key: 'ui-language', type: 'Select' }))?.props.value).toBe('ko')
+  const before = argv.length
+  await ui.select({ key: 'ui-language', value: 'en' })
+  expect((await ui.find({ key: 'ui-language' }))?.props.value).toBe('en')
+  expect((await ui.find({ key: 'cmd-refresh' }))?.props.label).toBe('Refresh')
+  expect(argv.length).toBe(before)
+  await ui.unmount()
+  ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect((await ui.find({ key: 'ui-language' }))?.props.value).toBe('en')
+  await ui.select({ key: 'ui-language', value: 'ko' })
+  expect((await ui.find({ key: 'cmd-refresh' }))?.props.label).toBe('새로고침')
+  expect(argv.length).toBe(before)
+  await ui.unmount()
+})
+
+test('Language selector is available even in read-only mode', { options: { allowActions: false } }, async ($, on) => {
+  setup(on)
+  await start($)
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(await ui.find({ key: 'ui-language', type: 'Select' })).toBeDefined()
+  await ui.select({ key: 'ui-language', value: 'en' })
+  expect(await ui.find({ key: 'decision-mode-apply' })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('Localized presentation keeps command IDs and user-authored content intact', async () => {
+  const en = C.presentation('en')
+  expect(C.parseConfig({}).uiLanguage).toBe('ko')
+  expect(C.parseConfig({ uiLanguage: 'en' }).uiLanguage).toBe('en')
+  expect(C.parseConfig({ uiLanguage: 'invalid' }).uiLanguage).toBe('ko')
+  expect(en.TABS).toEqual(C.TABS)
+  expect(en.TAB_LABEL.commands).toBe('Commands')
+  expect(en.parseCommand('pause')).toEqual(C.parseCommand('pause'))
+  const snap = { ...SNAP, backlog: [{ item: '사용자 작성 원문', kind: 'User action', source: 'reports/a.md' }] }
+  expect(en.backlogLines(snap, 90).flat().map(s => s.text).join(' ')).toContain('사용자 작성 원문')
+  expect(en.backlogLines(snap, 90).flat().map(s => s.text).join(' ')).toContain('User action')
+})
+
+test('Backlog keeps authored Korean kind distinct from an empty kind', async () => {
+  const en = C.presentation('en')
+  const snap = { ...SNAP, backlog: [{ item: 'one', kind: '기타', source: '' }, { item: 'two', kind: '', source: '' }] }
+  const text = en.backlogLines(snap, 90).flat().map(s => s.text).join(' ')
+  expect(text).toContain('기타')
+  expect(text).toContain('Other')
+  expect(C.backlogLines(snap, 90).flat().map(s => s.text).join(' ')).toContain('기타 2건')
+})

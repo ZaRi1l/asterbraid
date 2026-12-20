@@ -411,15 +411,28 @@ def resolve_executable(name, environ):
     return None
 
 
+def _strip_win_prefix(text):
+    if text.startswith("\\\\?\\UNC\\") or text.startswith("\\\\?\\unc\\"):
+        return "\\\\" + text[8:]
+    if text.startswith("\\\\?\\") or text.startswith("\\\\.\\"):
+        return text[4:]
+    return text
+
+
 def _path_forms(path):
-    """Normalized spellings of one path: absolute and fully resolved (junction/symlink, drive letter case),
-    each case-folded."""
+    """Normalized spellings of one path: absolute, resolved, and `\\\\?\\`-stripped variants (H-3)."""
     text = str(path)
-    forms = {os.path.normcase(os.path.abspath(text))}
-    try:
-        forms.add(os.path.normcase(os.path.realpath(text)))
-    except (OSError, ValueError):
-        pass
+    forms = set()
+    for item in (text, _strip_win_prefix(text)):
+        ab = os.path.abspath(item)
+        forms.add(os.path.normcase(ab))
+        forms.add(os.path.normcase(_strip_win_prefix(ab)))
+        try:
+            rp = os.path.realpath(item)
+            forms.add(os.path.normcase(rp))
+            forms.add(os.path.normcase(_strip_win_prefix(rp)))
+        except (OSError, ValueError):
+            pass
     return forms
 
 

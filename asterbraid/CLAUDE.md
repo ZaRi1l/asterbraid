@@ -1,20 +1,20 @@
-# <프로젝트 이름> — 프로젝트 공통 규칙
+# <Project name> — Project-wide rules
 
-<!-- TODO: 프로젝트 설명 한두 문장. `<...>`와 TODO를 채우거나 지운다. -->
+<!-- TODO: One or two sentences describing the project. Fill in or remove `<...>` and TODOs. -->
 
 @.claude/asterbraid.md
 
-## 현재 단계
-- <!-- TODO: 예) 구현 단계다. 범위: ... -->
+## Current phase
+- <!-- TODO: e.g. Implementation phase. Scope: ... -->
 
-## 수정 금지 경로
-- <!-- TODO: 읽기 전용·수정 금지 경로. 없으면 이 절을 지운다 -->
+## Paths that must not be modified
+- <!-- TODO: Read-only/prohibited paths. Remove this section if none. -->
 
-## 테스트 실행
-- 전체 테스트: <!-- TODO: 예) `.venv/Scripts/python.exe -m unittest` --> (`verify.config.json`의 `test_command`와 같게)
+## Running tests
+- Full test suite: <!-- TODO: e.g. `.venv/Scripts/python.exe -m unittest` --> (same as `test_command` in `verify.config.json`)
 
-## 커밋 규칙
-- [Conventional Commits](https://www.conventionalcommits.org/) 형식. <!-- TODO: 프로젝트 규칙 -->
+## Commit rules
+- [Conventional Commits](https://www.conventionalcommits.org/) format. <!-- TODO: Project rules -->
 
-## 도메인 검토 기준 (verifier가 사용)
-<!-- TODO: 테스트가 통과해도 틀릴 수 있는 이 프로젝트 고유의 검토 항목 -->
+## Domain review criteria (used by verifier)
+<!-- TODO: Project-specific review items that may be wrong even if tests pass. -->

@@ -159,8 +159,9 @@ def harness_files() -> dict:
     """템플릿의 하네스 파일: 상대 경로 → 원본."""
     out = {}
     for p in sorted((TEMPLATE / ".claude").rglob("*")):
-        rel = p.relative_to(TEMPLATE).as_posix()
-        if p.is_file() and rel not in PROJECT_OWNED and not SKIP_PARTS & set(p.parts) \
+        rel_path = p.relative_to(TEMPLATE)
+        rel = rel_path.as_posix()
+        if p.is_file() and rel not in PROJECT_OWNED and not SKIP_PARTS & set(rel_path.parts) \
                 and "/.claude-plugin/types/" not in rel and rel != LOCK and not rel.startswith(BACKUP + "/"):
             out[rel] = p
     return out
@@ -234,6 +235,32 @@ def fold_hooks(groups: list) -> int:
     return removed
 
 
+def prompt_language(root: Path):
+    """Recognize a shipped prompt edition; a custom or missing heading is unknown."""
+    path = root / ".claude/asterbraid.md"
+    if not path.is_file():
+        return None
+    lines = path.read_text(encoding="utf-8-sig").splitlines()
+    return {"# AsterBraid harness rules": "en", "# AsterBraid 하네스 규칙": "ko"}.get(lines[0].strip() if lines else "")
+
+
+def template_language() -> str:
+    """Identify the prompt edition even when the template folder has been renamed."""
+    language = prompt_language(TEMPLATE)
+    if language is None:
+        raise Refused("템플릿 언어를 확인할 수 없다 / Cannot identify the template prompt edition")
+    return language
+
+
+def is_template_target(target: Path) -> bool:
+    sources = {TEMPLATE}
+    for name in ("asterbraid", "asterbraid-en"):
+        sibling = (TEMPLATE.parent / name).resolve()
+        if (sibling / "asterbraid.py").is_file() and (sibling / ".claude/asterbraid.md").is_file():
+            sources.add(sibling)
+    return any(target == src or src in target.parents or target in src.parents for src in sources)
+
+
 def plan(target: Path, mode: str, replace: bool = False) -> tuple[list, dict]:
     """(할 일 목록, 새 lock). 할 일: (종류, 경로, 설명). 종류: copy·remove·write·keep.
     replace: 내용이 다른 하네스 파일도 템플릿 것으로 바꾼다(바꾸기 전 원본은 백업에 남는다). 프로젝트 설정은 대상이 아니다."""
@@ -243,6 +270,10 @@ def plan(target: Path, mode: str, replace: bool = False) -> tuple[list, dict]:
         raise Refused("이미 설치돼 있다. 새 버전 반영은 update를 쓴다")
     if mode == "update" and not lock:
         raise Refused("설치 기록이 없다. 먼저 install을 쓴다")
+    language = template_language()
+    installed_language = prompt_language(target)
+    if (lock and lock.get("language") and lock.get("language") != language) or (installed_language and installed_language != language):
+        raise Refused("설치된 언어와 템플릿 언어가 다르다 / Prompt edition mismatch; use the originally installed edition")
     old = (lock or {}).get("files", {})
     acts, files = [], {}
     for rel, src in harness_files().items():
@@ -326,7 +357,7 @@ def plan(target: Path, mode: str, replace: bool = False) -> tuple[list, dict]:
             acts.append(("write", "CLAUDE.md", f"끝에 `{IMPORT}` 한 줄(기존 내용은 그대로)",
                          text + sep + "\n<!-- AsterBraid 하네스 규칙 -->\n" + IMPORT + "\n"))
     rev = subprocess.run(["git", "-C", str(TEMPLATE), "rev-parse", "--short", "HEAD"], capture_output=True, text=True)
-    return acts, {"template": rev.stdout.strip() or None, "files": files}
+    return acts, {"template": rev.stdout.strip() or None, "language": language, "files": files}
 
 
 def apply(target: Path, acts: list, lock: dict) -> None:
@@ -505,7 +536,7 @@ def main() -> int:
     try:
         if not target.is_dir():
             raise Refused(f"폴더가 없다: {target}")
-        if target == TEMPLATE or TEMPLATE in target.parents or target in TEMPLATE.parents:
+        if is_template_target(target):
             raise Refused("템플릿 저장소 자체에는 설치하지 않는다")
         if a.mode == "check":
             return check(target)

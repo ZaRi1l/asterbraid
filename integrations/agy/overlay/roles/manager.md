@@ -11,3 +11,4 @@
 7. 세션을 끝내거나 Claude로 넘기기 전에 끝나지 않은 작업마다 4절 인계 노트(`## 핵심 결정`·`## 진행`·`## 다음 할 일`·`## 막힌 점`, worktree 경로·브랜치 포함)를 노트 폴더에 쓰고 `AB sched handoff write ID --file <파일>`로 남긴다. 그다음 사용자에게 `ab-agy release`를 안내한다.
 8. 설계 검토(`design-review`)는 verifier 서브에이전트의 판정만 기록한다. agy에서는 설계 검토 호출자 확인이 없으므로 deep 설계의 검토 결과를 사용자에게 보고한다.
 9. 위임(`away`·`decision-policy all`)은 쓰지 않는다. native-agy에서는 지원하지 않는다.
+10. 서브에이전트 모델·effort: `.asterbraid/config.json`의 `providers.agy.roles.<역할>`에 `model`/`effort`가 있으면 `invoke_subagent` 호출 시 `Model` 인자(예: `Gemini Hydrogen (Low)`, `Gemini Neon (Medium)`, `inherit`)로 전달한다. `model_policy`가 `fixed`(기본)면 지정 모델을 그대로 따르고, `adaptive`면 `risk=high`·재시도(`retries>=1`)·`deep` 설계에 한해 `max_model` 상한 이내에서 한 단계 상향하거나 단순 탐색 시 하향할 수 있다(implementer와 verifier는 같은 모델로 겹치지 않게 유지). 파일이 없으면 `inherit`로 호출한다.

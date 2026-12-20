@@ -539,6 +539,12 @@ def owner_running(st: dict, cfg: dict) -> list:
 HANDOFF_MAX = 65536
 HANDOFF_KEPT = 20
 HANDOFF_SECTIONS = ("## 핵심 결정", "## 진행", "## 다음 할 일", "## 막힌 점")
+HANDOFF_SECTION_GROUPS = (
+    ("## 핵심 결정", "## Key Decisions"),
+    ("## 진행", "## Progress"),
+    ("## 다음 할 일", "## Next Steps"),
+    ("## 막힌 점", "## Blockers"),
+)
 SECRET_PATTERNS = [
     ("bearer", re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/=\-]{8,}")),
     ("sk-key", re.compile(r"\bsk-[A-Za-z0-9_\-]{16,}")),
@@ -577,9 +583,9 @@ def handoff_check(data: bytes) -> None:
     if text.startswith("﻿"):
         text = text[1:]
     lines = {line.rstrip() for line in text.splitlines()}
-    missing = [h for h in HANDOFF_SECTIONS if h not in lines]
+    missing = [grp[0] for grp in HANDOFF_SECTION_GROUPS if not any(h in lines for h in grp)]
     if missing:
-        raise Refused(f"인계 노트에 필요한 절이 없다: {missing}. '## 핵심 결정', '## 진행', '## 다음 할 일', '## 막힌 점'을 모두 둔다")
+        raise Refused(f"인계 노트에 필요한 절이 없다: {missing}. '## 핵심 결정'/'## Key Decisions', '## 진행'/'## Progress', '## 다음 할 일'/'## Next Steps', '## 막힌 점'/'## Blockers'를 모두 둔다")
     hit = secret_match(text)
     if hit:
         raise Refused(f"인계 노트에 비밀로 보이는 값이 있다(규칙 {hit[0]}, {hit[1]}행). 값을 지우고 다시 쓴다")

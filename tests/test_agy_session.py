@@ -217,7 +217,8 @@ class Project:
             return runner_rc
 
         agy = self.agy()
-        which = None if default_which else (which or (lambda name: {"agy": agy, "uv": "uv-path"}.get(name)))
+        uv = str(self.fakebin / "uv")
+        which = None if default_which else (which or (lambda name: {"agy": agy, "uv": uv}.get(name)))
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), \
                 mock.patch("sys.stdin", io.StringIO(stdin_text)):

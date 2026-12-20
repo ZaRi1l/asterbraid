@@ -387,15 +387,28 @@ def resolve_executable(name: str, environ):
     return None
 
 
+def _strip_win_prefix(text: str) -> str:
+    if text.startswith("\\\\?\\UNC\\") or text.startswith("\\\\?\\unc\\"):
+        return "\\\\" + text[8:]
+    if text.startswith("\\\\?\\") or text.startswith("\\\\.\\"):
+        return text[4:]
+    return text
+
+
 def _path_forms(path) -> set:
-    """Normalized spellings of one path: absolute and fully resolved (junction/symlink, 8.3 short name,
-    drive letter case), each case-folded."""
+    """Normalized spellings of one path: absolute, resolved, and `\\\\?\\`-stripped variants (H-3)."""
     text = str(path)
-    forms = {os.path.normcase(os.path.abspath(text))}
-    try:
-        forms.add(os.path.normcase(os.path.realpath(text)))
-    except (OSError, ValueError):
-        pass
+    forms = set()
+    for item in (text, _strip_win_prefix(text)):
+        ab = os.path.abspath(item)
+        forms.add(os.path.normcase(ab))
+        forms.add(os.path.normcase(_strip_win_prefix(ab)))
+        try:
+            rp = os.path.realpath(item)
+            forms.add(os.path.normcase(rp))
+            forms.add(os.path.normcase(_strip_win_prefix(rp)))
+        except (OSError, ValueError):
+            pass
     return forms
 
 
@@ -410,17 +423,31 @@ def _inside(path_forms: set, base_forms: set) -> bool:
     return False
 
 
-def check_agy_location(agy, root: Path) -> str:
-    """Fail closed when the resolved agy could be a file the repository (or the cwd) put there."""
+def check_agy_location(agy, root: Path, label: str = "agy") -> str:
+    """Fail closed when the resolved binary could be a file the repository (or the cwd) put there."""
     agy = str(agy)
-    if not os.path.isabs(agy):
-        raise Refused("agy 실행 파일 경로가 상대 경로다(상대 PATH 항목): {}".format(agy))
+    if not os.path.isabs(_strip_win_prefix(agy)):
+        raise Refused("{} 실행 파일 경로가 상대 경로다(상대 PATH 항목): {}".format(label, agy))
     forms = _path_forms(agy)
     if _inside(forms, _path_forms(root)):
-        raise Refused("agy 실행 파일이 프로젝트 루트 안에 있다: {}".format(agy))
+        raise Refused("{} 실행 파일이 프로젝트 루트 안에 있다: {}".format(label, agy))
     if _inside(forms, _path_forms(os.getcwd())):
-        raise Refused("agy 실행 파일이 현재 폴더(cwd) 안에 있다: {}".format(agy))
+        raise Refused("{} 실행 파일이 현재 폴더(cwd) 안에 있다: {}".format(label, agy))
     return agy
+
+
+CMD_META_CHARS = frozenset('%!^&|<>()\r\n"')
+
+
+def check_cmd_args(binary: str, args) -> None:
+    """Reject cmd.exe metacharacters when invoking Windows `.cmd`/`.bat` shims (H-1)."""
+    if os.name != "nt" or os.path.splitext(str(binary))[1].lower() not in (".cmd", ".bat"):
+        return
+    for arg in args:
+        s = str(arg)
+        for ch in s:
+            if ch in CMD_META_CHARS:
+                raise Refused("Windows .cmd/.bat 실행 파일 인수에 허용되지 않는 문자가 있다: {!r}".format(ch))
 
 
 def agy_env(environ, fence: str, token=None) -> dict:
@@ -447,6 +474,7 @@ def build_argv(agy_path: str, root: Path, agent: str, effort=None, conversation=
 
 def spawn_agy(runner, argv: list, root: Path, env: dict) -> int:
     """The single place agy is started."""
+    check_cmd_args(argv[0], argv[1:])
     return runner(argv, cwd=str(root), env=env)
 
 
@@ -464,8 +492,10 @@ def preflight(a, root: Path, environ, isatty, which):
     if not agy:
         raise Refused("agy를 PATH에서 찾지 못했다(Antigravity CLI 설치 확인)")
     agy = check_agy_location(agy, root)
-    if not which("uv"):
+    uv = which("uv")
+    if not uv:
         raise Refused("uv를 PATH에서 찾지 못했다(훅 실행에 필요)")
+    check_agy_location(uv, root, label="uv")
     stop = read_account_stop(root)
     if stop is not None:
         if not getattr(a, "ack_account_error", False):

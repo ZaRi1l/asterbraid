@@ -204,7 +204,7 @@ type Calls = { argv: string[][]; live: { snap: Snapshot | string; mtime: number 
 // 엔진은 realPath를 실행 중인 OS의 표기로 돌려준다(Windows면 D:\repo\...). 비교할 때는 / 로 맞춘다.
 const slash = (a: string[] | undefined) => a?.map(x => x.replace(/\\/g, '/').replace(/^[A-Za-z]:/, ''))
 
-const engine = (on: On, snap: Snapshot | string = SNAP, opts: { gitFails?: boolean; sysname?: string; noPathExplorer?: boolean; teammateOnly?: boolean; noSnapshotYet?: boolean; modelWriteFails?: boolean; modelNoWrite?: boolean } = {}): Calls => {
+const engine = (on: On, snap: Snapshot | string = SNAP, opts: { gitFails?: boolean; sysname?: string; noPathExplorer?: boolean; teammateOnly?: boolean; noSnapshotYet?: boolean; modelWriteFails?: boolean; modelNoWrite?: boolean; promptLanguage?: "en" | "ko" } = {}): Calls => {
   const calls: Calls = { argv: [], live: { snap, mtime: 1 }, clock: mock.clock(on), agents: [] }
   on('command.register', () => ({ value: { command: 'asterbraid' } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
@@ -248,7 +248,8 @@ const engine = (on: On, snap: Snapshot | string = SNAP, opts: { gitFails?: boole
     return { value: { kind, size: 1, mtimeMs: calls.live.mtime, isLink: false, ...(e.resolve ? { realPath: e.path } : {}) } }
   })
   on('fs.read', (_, e) => {
-    const role = M.ROLES.find(r => e.path.replace(/\\/g, '/').endsWith('/agents/' + M.fileName(r)))
+    if (e.path.endsWith('/.claude/asterbraid.md')) return { value: opts.promptLanguage === 'en' ? '# AsterBraid harness rules\n' : '# AsterBraid 하네스 규칙\n' }
+    const role = M.ROLES.find(r => e.path.endsWith('/agents/' + M.fileName(r)))
     return { value: role ? `---\nname: ${role}\nmodel: ${agentPolicy.models[role]}\n---\nPrompt\n` : e.path.endsWith('.md') ? '# 설계\n계약 본문' : typeof calls.live.snap === 'string' ? calls.live.snap : JSON.stringify(calls.live.snap) }
   })
   let spawned = 0
@@ -1218,7 +1219,7 @@ test('결정 카드: 내 의견과, 다시 연 결정이 반영한 의견을 보
   await ui.unmount()
 })
 
-test('모델 프리셋과 개별 변경: Architect 선택 가능, 구현·검증 분리, 잘못된 저장값 복구', async () => {
+test('모델 프리셋과 개별 변경: Architect 선택 가능, 동일 모델 허용, 잘못된 저장값 복구', async () => {
   for (const p of M.PRESETS) {
     const policy = M.preset(p)
     expect(policy.models.architect).toBe('fable')
@@ -1226,10 +1227,12 @@ test('모델 프리셋과 개별 변경: Architect 선택 가능, 구현·검증
     expect(M.normalize(policy)).toEqual(policy)
   }
   expect(M.normalize({ preset: 'economy', models: { ...M.preset('economy').models, architect: 'haiku' } }).models.architect).toBe('haiku')
-  let refused = 0
-  try { M.change(M.preset('economy'), 'implementer', 'sonnet') } catch { refused++ }
+  const same = M.change(M.preset('economy'), 'implementer', 'sonnet')
+  expect(same.models.implementer).toBe(same.models.verifier)
+  expect(M.validModels(same.models)).toBe(true)
+  expect(M.normalize(same)).toEqual(same)
+  expect(M.validModels({ ...same.models, verifier: 'invalid' })).toBe(false)
   expect(M.change(M.preset('economy'), 'architect', 'opus').models.architect).toBe('opus')
-  expect(refused).toBe(1)
   expect(M.change(M.preset('economy'), 'researcher', 'opus').preset).toBe('custom')
   expect(M.requested(M.preset('economy'), 'general-purpose')).toBe(undefined)
 })
@@ -1254,6 +1257,12 @@ test('모델 탭: 선택과 적용 분리, Architect 변경, 파일 재확인', 
   await ui.press({ key: 'model-apply' })
   expect((await spawn($, '구현', 'implementer', 'model-next')).model).toBe('sonnet')
   expect((await spawn($, '검증', 'verifier', 'model-next-ver')).model).toBe('opus')
+  await ui.select({ key: 'model-verifier', value: 'sonnet' })
+  expect(await ui.find({ type: 'Text', text: /같은 모델이다.*적용할 수 있다/ })).toBeDefined()
+  await ui.press({ key: 'model-apply' })
+  expect(await ui.find({ type: 'Text', text: /적용 완료 · MD 파일 재확인 성공/ })).toBeDefined()
+  expect((await spawn($, '구현', 'implementer', 'same-impl')).model).toBe('sonnet')
+  expect((await spawn($, '검증', 'verifier', 'same-ver')).model).toBe('sonnet')
   await ui.select({ key: 'model-researcher', value: 'haiku' })
   await ui.press({ key: 'model-apply' })
   expect((await spawn($, '조사', 'researcher', 'model-research')).model).toBe('haiku')
@@ -1342,4 +1351,108 @@ test('모델 열이 있어도 일반 Pane에서 대기 상태와 토큰을 온�
     expect(review).toContain('53k')
     expect(lines.some(l => l.includes('implementer') && l.includes('21k'))).toBe(true)
   }
+})
+
+test('English pane preserves full state, timeline and model labels at normal width', async () => {
+  const en = C.presentation('en')
+  const snap = { ...SNAP, tasks: [task({ id: 'MERGE', state: 'READY_TO_MERGE', title: '한국어 사용자 제목' }), task({ id: 'UI', state: 'AWAITING_APPROVAL' })],
+    metrics: { seconds_by_state: { READY_TO_MERGE: 200, IMPLEMENTING: 100 } } }
+  const joined = (ls: C.Line[]) => ls.map(l => l.map(s => s.text).join('')).join('\n')
+  const queue = joined(en.queueLines(snap, 'all', null, 90).map(r => r.line))
+  expect(queue).toMatch(/Merge queue +p0/)
+  expect(queue).toMatch(/Await approval +p0/)
+  expect(queue).toContain('한국어 사용자 제목')
+  const metrics = joined(en.metricLines(snap, [], { costUsd: null, contextPct: null }, 90))
+  expect(metrics).toContain('Merge queue')
+  expect(metrics).toContain('Implement')
+  const idle = run({ task: 'MERGE', pool: 'review', status: 'idle' })
+  for (const width of [40, 72, 90]) {
+    const lines = en.timelineLines(snap, Date.parse('2026-11-24T10:05:00+09:00'), width)
+    expect(lines.every(l => en.lineWidth(l) <= width)).toBe(true)
+    expect(joined(lines).replace(/\s+/g, ' ')).toContain('x blocked · waiting')
+  }
+  const agents = joined(en.agentLines(snap, [idle], 1000, null, false, 90))
+  expect(agents).toContain('[Unknown]')
+  expect(agents).toContain('(team waiting)')
+})
+
+test('English agent rows retain tool counts and tokens at 72 columns and last tool at 90', async () => {
+  const en = C.presentation('en')
+  const snap = { ...SNAP, tasks: [task({ id: 'A', state: 'IMPLEMENTING' })] }
+  const agents = [
+    run({ agentId: 'v', role: 'verifier', task: 'A', pool: 'review', model: 'sonnet', status: 'idle', tools: 34, tokens: 53_000 }),
+    run({ agentId: 'i', role: 'implementer', task: 'A', pool: 'implement', model: 'opus', tools: 12, tokens: 21_000, lastTool: 'Read' }),
+  ]
+  for (const width of [72, 90, 100]) {
+    const lines = en.agentLines(snap, agents, 500_000, null, true, width)
+    expect(lines.every(l => en.lineWidth(l) <= width)).toBe(true)
+    const text = lines.map(l => l.map(s => s.text).join(''))
+    const active = text.find(l => l.includes('implementer')) ?? ''
+    const waiting = text.find(l => l.includes('verifier')) ?? ''
+    expect(active).toMatch(/8m20s\s+Tools 12\s+21k/)
+    expect(waiting).toMatch(/Design review \((team )?waiting\)/)
+    expect(waiting).toMatch(/Tools 34\s+53k/)
+    if (width >= 90) expect(active).toContain('Read')
+  }
+})
+
+test('English agent row uses spare step padding for three-digit tool counts at 72 columns', async () => {
+  const en = C.presentation('en')
+  const snap = { ...SNAP, tasks: [task({ id: 'A', state: 'IMPLEMENTING' })] }
+  const active = run({ agentId: 'i', role: 'implementer', task: 'A', pool: 'implement', model: 'opus', tools: 250, tokens: 21_000 })
+  const lines = en.agentLines(snap, [active], 500_000, null, true, 72)
+  expect(lines.every(l => en.lineWidth(l) <= 72)).toBe(true)
+  const row = lines.map(l => l.map(s => s.text).join('')).find(l => l.includes('implementer')) ?? ''
+  expect(row).toMatch(/Implement\s+8m20s\s+Tools 250\s+21k/)
+})
+
+test('English display also localizes results, without changing approval command or prompt edition', async ($, on) => {
+  const calls = engine(on, SNAP, { promptLanguage: 'ko' })
+  const messages: string[] = []
+  on('session.info', () => ({ value: { agentType: 'manager', state: { status: 'idle' } } as never }))
+  on('prompt.submit', (_, e) => { messages.push(e.text); return { text: e.text } })
+  await start($)
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await ui.press({ key: 'tab-commands' })
+  await ui.select({ key: 'ui-language', value: 'en' })
+  await ui.press({ key: 'cmd-refresh' })
+  expect(await ui.find({ type: 'Text', text: /Snapshot regenerated and read/ })).toBeDefined()
+  expect((await command($, 'help')).text).toContain('Open control Pane')
+  const stale = C.presentation('en').schedArgs({ kind: 'approve', task: 'UI', version: 1 }, SNAP)
+  expect('error' in stale && (await command($, 'approve UI v1')).text === stale.error).toBe(true)
+  const r = await command($, 'approve UI v2')
+  expect(r.text).toContain('done')
+  expect(calls.argv.find(a => a.includes('approve'))?.slice(-8)).toEqual(['approve', 'UI', '--version', '2', '--sha', SHA2.slice(0, 16), '--by', 'tui'])
+  calls.live.snap = { ...SNAP, tasks: SNAP.tasks.map(t => t.id === 'UI' ? { ...t, state: 'READY', runnable: true, pool: 'implement', preview: { ...t.preview, approved: 2 } } : t) }
+  calls.live.mtime++
+  await calls.clock.advance(15_000)
+  expect(messages.length).toBe(1)
+  expect(messages[0]).toContain('AsterBraid 미리보기 승인: UI v2')
+  await ui.unmount()
+})
+
+test('English prompt edition notifies in English even with default Korean Pane', async ($, on) => {
+  const calls = engine(on, SNAP, { promptLanguage: 'en' })
+  const messages: string[] = []
+  on('session.info', () => ({ value: { agentType: 'manager', state: { status: 'idle' } } as never }))
+  on('prompt.submit', (_, e) => { messages.push(e.text); return { text: e.text } })
+  await start($)
+  await command($, 'approve UI v2')
+  calls.live.snap = { ...SNAP, tasks: SNAP.tasks.map(t => t.id === 'UI' ? { ...t, state: 'READY', runnable: true, pool: 'implement', preview: { ...t.preview, approved: 2 } } : t) }
+  calls.live.mtime++
+  await calls.clock.advance(15_000)
+  expect(messages.length).toBe(1)
+  expect(messages[0]).toContain('AsterBraid preview approved: UI v2')
+})
+
+test('Language selector works before a valid snapshot exists', async ($, on) => {
+  const calls = engine(on, '{invalid json')
+  await start($)
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  const before = calls.argv.length
+  await ui.select({ key: 'ui-language', value: 'en' })
+  expect((await ui.find({ key: 'ui-language' }))?.props.value).toBe('en')
+  expect(await ui.find({ type: 'Text', text: /Snapshot JSON is corrupted/ })).toBeDefined()
+  expect(calls.argv.length).toBe(before)
+  await ui.unmount()
 })

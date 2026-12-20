@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
+import os
+import re
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 PRODUCT = ROOT / "asterbraid"
@@ -40,6 +44,46 @@ def init_project(path: Path) -> Path:
     sched = path / ".claude" / "hooks" / "sched.py"
     run([sys.executable, str(sched), "init"], path)
     return path
+
+
+# Real Core TTY proof in isolated temporary projects (POSIX test runner only).
+def confirmed_process(cmd, cwd):
+    import pty
+    import select
+    import time
+    master, slave = pty.openpty()
+    proc = None
+    try:
+        proc = subprocess.Popen(cmd, cwd=str(cwd), stdin=slave, stderr=slave, stdout=subprocess.PIPE)
+        os.close(slave)
+        slave = None
+        received = b""
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline:
+            if not select.select([master], [], [], max(0, deadline - time.monotonic()))[0]:
+                break
+            try:
+                chunk = os.read(master, 4096)
+            except OSError:
+                break
+            if not chunk:
+                break
+            received += chunk
+            match = re.search(rb"([A-Z2-9]{6})[^\r\n]*120", received)
+            if match:
+                os.write(master, match.group(1) + b"\n")
+                out, _ = proc.communicate(timeout=20)
+                if proc.returncode != 0:
+                    raise AssertionError(f"confirmed subprocess failed: exit {proc.returncode}")
+                return out.decode("utf-8")
+        raise AssertionError("Core did not request a TTY confirmation code")
+    finally:
+        if proc is not None and proc.poll() is None:
+            proc.kill()
+            proc.communicate(timeout=5)
+        if slave is not None:
+            os.close(slave)
+        os.close(master)
 
 
 class TestAbTui(unittest.TestCase):
@@ -190,6 +234,127 @@ class TestAbTui(unittest.TestCase):
             self.assertTrue(st.handle_click(css, rs))
             self.assertIsNone(st.select_box)
             self.assertEqual(st.snap.get("decision_policy"), "all")
+
+    def test_native_agy_authenticated_decision_policy_and_session_close(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = init_project(Path(tmp) / "repo")
+            state_path = repo / ".git" / "claude-auto" / "state.json"
+            raw = json.loads(state_path.read_text(encoding="utf-8"))
+            secret = "only-for-temporary-test-session"
+            manager = "only-for-temporary-test-manager"
+            raw["owner"] = {"kind": "native-agy", "epoch": 1}
+            raw["manager_token_sha256"] = hashlib.sha256(manager.encode()).hexdigest()
+            info = {"id": "abcd1234", "session": secret, "expires": "2099-01-01T00:00:00Z"}
+            raw["user_sessions"] = [{"id": info["id"], "sha256": hashlib.sha256(secret.encode()).hexdigest(),
+                                     "created": "2020-01-01T00:00:00Z", "expires": info["expires"], "closed": None}]
+            state_path.write_text(json.dumps(raw), encoding="utf-8")
+            st = tui.TuiState(repo, color=False)
+            self.assertEqual(st.active_provider(), "agy")
+            # The original unauthenticated invocation is rejected; even inherited agent tokens aren't used.
+            with mock.patch.dict(os.environ, {"ASTERBRAID_OWNER": "native-agy:1", "ASTERBRAID_MANAGER_TOKEN": manager,
+                                              "ASTERBRAID_USER_SESSION": secret}):
+                rc, _, _ = tui.run_sched(repo, ["decision-policy", "all"])
+                self.assertNotEqual(rc, 0)
+            self.assertEqual(st.snap.get("decision_policy"), "direct")
+            with mock.patch.object(tui.W, "stdio_is_tty", return_value=True), \
+                 mock.patch.object(tui.W, "open_user_session", return_value=tui.W.SessionAttempt(info, 0, None)) as opener:
+                st.open_user_session()
+                opener.assert_called_once_with(repo, tui.USER_SESSION_MINUTES)
+            self.assertIsNone(st.read_only_reason())
+            st.tab = 6
+            for policy in ("all", "away", "direct"):
+                st.cursor = next(i for i, x in enumerate(st.items_for_tab()) if x.get("action", {}).get("kind") == "decision-policy")
+                st.activate_selected()
+                self.assertIsNotNone(st.select_box)
+                st.select_box["on_pick"](policy)
+                st.select_box = None
+                self.assertEqual(st.snap.get("decision_policy"), policy, st.message)
+                self.assertNotIn(secret, st.render(cols=100, rows=40))
+            st.close_user_session()
+            self.assertIsNone(st.user_session)
+            after = json.loads(state_path.read_text(encoding="utf-8"))
+            self.assertEqual(after["owner"]["kind"], "native-agy")
+            self.assertIsNotNone(after["user_sessions"][0]["closed"])
+            self.assertNotIn(secret, state_path.read_text(encoding="utf-8"))
+            rc, _, _ = tui.run_sched(repo, ["decision-policy", "all"], session_secret=secret)
+            self.assertNotEqual(rc, 0)
+
+    def test_failed_or_expired_session_is_read_only(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = init_project(Path(tmp) / "repo")
+            st = tui.TuiState(repo, color=False)
+            with mock.patch.object(tui.W, "stdio_is_tty", return_value=True), \
+                 mock.patch.object(tui.W, "open_user_session", return_value=tui.W.SessionAttempt(None, 2, None)):
+                st.open_user_session()
+            st.tab = 6
+            self.assertIn("읽기 전용", st.render(cols=100, rows=40))
+            self.assertFalse(any(x.get("action", {}).get("kind") == "decision-policy" for x in st.items_for_tab()))
+            self.assertEqual(st.run_sched(["decision-policy", "all"])[0], 2)
+            self.assertEqual(st.run_sched(["snapshot"])[0], 0)
+            self.assertEqual(st.snap.get("decision_policy"), "direct")
+            st.auth_error = None
+            st.user_session = {"id": "abcd1234", "session": "expired-test", "expires": "2000-01-01T00:00:00Z"}
+            self.assertIn("만료", st.read_only_reason())
+            self.assertEqual(st.run_sched(["decision-policy", "all"])[0], 2)
+            st.tab = 8
+            st.cursor = 0
+            st.activate_selected()
+            self.assertIn("만료", st.message)
+
+    def test_read_only_startup_and_cleanup_after_exception(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = init_project(Path(tmp) / "repo")
+            def drive_read_only(st):
+                self.assertEqual(st.read_only_reason(), "--read-only 옵션")
+                return 0
+            with mock.patch.object(sys.stdin, "isatty", return_value=True), \
+                 mock.patch.object(tui.W, "open_user_session") as opener, \
+                 mock.patch.object(tui, "run_interactive", side_effect=drive_read_only):
+                self.assertEqual(tui.main(["--project", str(repo), "--read-only"]), 0)
+                opener.assert_not_called()
+            info = {"id": "abcd1234", "session": "test-only", "expires": "2099-01-01T00:00:00Z"}
+            with mock.patch.object(sys.stdin, "isatty", return_value=True), \
+                 mock.patch.object(tui.W, "stdio_is_tty", return_value=True), \
+                 mock.patch.object(tui.W, "open_user_session", return_value=tui.W.SessionAttempt(info, 0, None)), \
+                 mock.patch.object(tui.W, "close_user_session", return_value=None) as closer, \
+                 mock.patch.object(tui, "run_interactive", side_effect=RuntimeError("test failure")):
+                with self.assertRaisesRegex(RuntimeError, "test failure"):
+                    tui.main(["--project", str(repo)])
+                closer.assert_called_once_with(repo, info["id"])
+
+    @unittest.skipUnless(os.name == "posix", "requires a POSIX pseudo-terminal for actual Core TTY proof")
+    def test_native_agy_real_tty_session_lifecycle(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = init_project(Path(tmp) / "repo")
+            sched = repo / ".claude" / "hooks" / "sched.py"
+            # Acquire the owner through the real Core confirmation flow (never edit the owner or bypass proof).
+            owner = json.loads(confirmed_process([sys.executable, str(sched), "owner", "acquire", "native-agy"], repo))
+            self.assertEqual(owner["kind"], "native-agy")
+            driver = """
+import json, sys
+from integrations.tui import tui
+def drive(st):
+    assert st.user_session and not st.read_only_reason(), st.read_only_reason()
+    assert st.active_provider() == 'agy'
+    st.tab = 6
+    for policy in ('all', 'away', 'direct'):
+        st.cursor = next(i for i, item in enumerate(st.items_for_tab()) if item.get('action', {}).get('kind') == 'decision-policy')
+        st.activate_selected()
+        st.select_box['on_pick'](policy)
+        st.select_box = None
+        assert st.snap.get('decision_policy') == policy, st.message
+    print(json.dumps({'id': st.user_session['id'], 'policy': st.snap.get('decision_policy')}))
+    return 0
+tui.run_interactive = drive
+sys.exit(tui.main(['--project', sys.argv[1], '--no-color']))
+"""
+            result = json.loads(confirmed_process([sys.executable, "-c", driver, str(repo)], ROOT))
+            self.assertEqual(result["policy"], "direct")
+            sessions = json.loads(run([sys.executable, str(sched), "user-session", "list"], repo).stdout)["sessions"]
+            session = next(s for s in sessions if s["id"] == result["id"])
+            self.assertFalse(session["active"])
+            self.assertIsNotNone(session["closed"])
+            self.assertEqual(json.loads(run([sys.executable, str(sched), "owner", "status"], repo).stdout)["kind"], "native-agy")
 
     def test_timeline_priority_doc_viewer_and_input_modal(self):
         with tempfile.TemporaryDirectory() as tmp:

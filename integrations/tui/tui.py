@@ -8,6 +8,7 @@ Full feature-parity standalone TUI matching Claude Code Pane Mod (`register.tsx`
 - Interactive SGR 1006 mouse clicks + keyboard (`1-9`, arrows, `Tab`, `hjkl`, `Enter`, `Esc`, `v`, `f`, `p`, `r`, `q`).
 - Inline Selectbox dropdowns, Text Input modal (`decide-comment`, `revise`), Markdown Doc Viewer (`doc`),
   OS browser opener (`dashboard`, `preview`, `comparison`), 7 palettes, refresh/layout/language settings.
+- Interactive Core writes use a confirmed, short-lived user session; read-only mode never authenticates.
 - Platform-aware Model tab: Antigravity (6 subagents, 5 presets, model+effort, `fixed`/`adaptive`,
   auto-syncs `.agents/agents/*.md` + `manifest.json`) & Claude Code (4 presets, draft/apply/discard,
   implementer!=verifier guard, read-only effort display).
@@ -35,6 +36,7 @@ if str(REPO_ROOT) not in sys.path:
 from integrations.config import profile as P  # noqa: E402
 from integrations.runtime import env_clean  # noqa: E402
 from integrations.web import view as V  # noqa: E402
+from integrations.web import server as W  # noqa: E402 (reuse the Core user-session handshake, no server is started)
 
 RESET = "\x1b[0m"
 BOLD = "\x1b[1m"
@@ -43,6 +45,7 @@ REV = "\x1b[7m"
 CLEAR_HOME = "\x1b[2J\x1b[H"
 ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
 SPINNER = ("·", "✧", "✦", "✧")
+USER_SESSION_MINUTES = 480
 
 # 7 Palettes (theme uses terminal default 8-color; others use truecolor foregrounds)
 PALETTES = ("theme", "night", "campfire", "forest", "rose", "charcoal", "paper")
@@ -155,20 +158,25 @@ def git_paths(project: Path):
     return r, c
 
 
-def run_sched(root: Path, args: list[str]):
+def run_sched(root: Path, args: list[str], session_secret: str | None = None):
     sched = root / ".claude" / "hooks" / "sched.py"
     if not sched.is_file():
         return 2, "", "sched.py not found"
-    env = env_clean.clean_child_env(os.environ, keep=("ASTERBRAID_USER_SESSION",))
+    env = env_clean.clean_child_env(os.environ)
+    if session_secret:
+        env["ASTERBRAID_USER_SESSION"] = session_secret
     try:
         p = subprocess.run(
             [sys.executable, str(sched), *args],
-            cwd=str(root), env=env, capture_output=True, text=True,
+            cwd=str(root), env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True,
             encoding="utf-8", errors="replace", timeout=20,
         )
-        return p.returncode, p.stdout, p.stderr
+        out, err = p.stdout, p.stderr
+        if session_secret:
+            out, err = out.replace(session_secret, "[REDACTED]"), err.replace(session_secret, "[REDACTED]")
+        return p.returncode, out, err
     except Exception as e:
-        return 2, "", str(e)
+        return 2, "", env_clean.redact_text(str(e), (session_secret,))
 
 
 def run_model_config(root: Path, args: list[str]):
@@ -215,6 +223,8 @@ class TuiState:
         self.claude_efforts: dict[str, str | None] = {}
         self.claude_effort_support = "unverified"
         self.action_log: list[dict] = []
+        self.user_session: dict | None = None
+        self.auth_error: str | None = None
         self.message = ""
         self.should_quit = False
         self.last_refresh = 0.0
@@ -228,6 +238,63 @@ class TuiState:
         self.hit_select: list[tuple[int, int, int, int]] = []
         self.hit_jumps: list[tuple[int, int, int, int]] = []
         self.refresh()
+
+    def open_user_session(self) -> None:
+        """Authenticate on a real terminal before entering raw/VT mode. Never borrow agent credentials."""
+        if not W.stdio_is_tty():
+            self.auth_error = "대화형 터미널이 아닙니다. Windows Terminal/PowerShell에서 다시 실행하세요."
+            return
+        try:
+            attempt = W.open_user_session(self.root, USER_SESSION_MINUTES)
+        except (W.A.ActionError, OSError):
+            self.auth_error = "사용자 세션을 열지 못했습니다. TUI를 다시 실행하세요."
+            return
+        if not attempt.info:
+            self.auth_error = "사용자 인증 실패: 터미널의 [sched] 메시지를 확인하고 TUI를 다시 실행하세요."
+            return
+        self.user_session = attempt.info
+        self.auth_error = None
+        self.refresh()
+        self.message = "사용자 인증 완료 (8시간 동안 변경 가능)"
+
+    def close_user_session(self) -> None:
+        """Close only this TUI's session. Do not print or retain its secret."""
+        session, self.user_session = self.user_session, None
+        if session:
+            self.auth_error = "사용자 세션이 종료됐습니다. TUI를 다시 실행하세요."
+            error = W.close_user_session(self.root, session["id"])
+            if error:
+                print("[ab-tui] 사용자 세션 종료 실패. 만료되거나 직접 닫을 때까지 남을 수 있습니다.",
+                      file=sys.stderr, flush=True)
+
+    def read_only_reason(self) -> str | None:
+        if self.auth_error:
+            return self.auth_error
+        if self.user_session:
+            expires = V.ms(self.user_session.get("expires"))
+            if expires is None or expires <= int(time.time() * 1000):
+                return "사용자 세션이 만료됐습니다. TUI를 다시 실행하세요."
+        return None
+
+    def allow_change(self) -> bool:
+        reason = self.read_only_reason()
+        if reason:
+            self.message = f"거부: {reason}"
+            return False
+        return True
+
+    def run_sched(self, args: list[str]):
+        # Read-only Core calls do not need the session. All writes use the scoped TUI credential.
+        if args[0] in ("snapshot", "dashboard"):
+            return run_sched(self.root, args)
+        reason = self.read_only_reason()
+        if reason:
+            return 2, "", reason
+        secret = self.user_session["session"] if self.user_session else None
+        rc, out, err = run_sched(self.root, args, session_secret=secret)
+        if rc != 0 and secret and "사용자 세션이 없거나 닫혔거나 만료됐다" in err:
+            self.auth_error = "사용자 세션이 닫혔거나 만료됐습니다. TUI를 다시 실행하세요."
+        return rc, out, err
 
     def c(self, code: str, text: str) -> str:
         return f"{code}{text}{RESET}" if self.color and code else text
@@ -348,7 +415,9 @@ class TuiState:
     def _current_view(self) -> dict:
         tab_id = V.TABS[self.tab]
         now_ms = int(time.time() * 1000)
-        server = {"mode": "write", "read_only_reason": None, "by": "tui", "session_id": None}
+        reason = self.read_only_reason()
+        server = {"mode": "read-only" if reason else "write", "read_only_reason": reason, "by": "tui",
+                  "session_id": self.user_session["id"] if self.user_session and not reason else None}
         opts = V.normalize_opts({
             "tab": tab_id,
             "mode": self.task_mode,
@@ -577,6 +646,8 @@ class TuiState:
         idx = max(0, min(self.cursor, len(items) - 1))
         item = items[idx]
         kind = item["kind"]
+        if kind.startswith(("agy_", "claude_")) and not self.allow_change():
+            return
 
         # --- TUI local toggles & settings ---
         if kind == "tui_task_mode":
@@ -667,6 +738,8 @@ class TuiState:
             opts = [{"value": m["id"], "label": f"{m['id']}  — {m['label']}"} for m in P.AGY_MODEL_CATALOG]
             cur_idx = next((i for i, o in enumerate(opts) if o["value"] == cur), 0)
             def apply_model(val: str):
+                if not self.allow_change():
+                    return
                 entry = next((x for x in P.AGY_MODEL_CATALOG if x["id"] == val), None)
                 new_cfg = {"model": val}
                 if entry and entry["efforts"]:
@@ -691,6 +764,8 @@ class TuiState:
             opts = [{"value": e, "label": f"{e} ({P.EFFORT_DISPLAY.get(e, e)})"} for e in entry["efforts"]]
             cur_idx = next((i for i, o in enumerate(opts) if o["value"] == rcfg.get("effort")), 0)
             def apply_effort(val: str):
+                if not self.allow_change():
+                    return
                 rcfg["effort"] = val
                 P.save_profile(self.root, self.profile)
                 synced = P.sync_agy_agent_models(self.root, self.profile)
@@ -748,7 +823,7 @@ class TuiState:
         ak = act.get("kind")
         body = act.get("body") or {}
         if ak == "refresh":
-            run_sched(self.root, ["snapshot"])
+            self.run_sched(["snapshot"])
             self.refresh()
             self.message = "스냅샷 갱신 및 새로고침 완료"
             return
@@ -760,7 +835,7 @@ class TuiState:
             self.select_box = {"title": "ab-tui를 닫을까요?", "options": opts, "cursor": 0, "on_pick": do_quit}
             return
         if ak == "dashboard":
-            rc, out, err = run_sched(self.root, ["dashboard"])
+            rc, out, err = self.run_sched(["dashboard"])
             if rc == 0:
                 try:
                     p = Path(json.loads(out).get("dashboard", ""))
@@ -782,7 +857,7 @@ class TuiState:
             return
         if ak == "comparison":
             did = body.get("decision") or ""
-            rc, out, err = run_sched(self.root, ["dashboard", "--comparison", str(did)])
+            rc, out, err = self.run_sched(["dashboard", "--comparison", str(did)])
             if rc == 0:
                 try:
                     p = Path(json.loads(out).get("file", ""))
@@ -806,7 +881,7 @@ class TuiState:
                 if not text:
                     self.message = "빈 의견은 보내지 않습니다."
                     return
-                rc, _, err = run_sched(self.root, ["decide", "comment", did, f"--note={text}"])
+                rc, _, err = self.run_sched(["decide", "comment", did, f"--note={text}"])
                 self.message = f"결정 {did}에 의견 기록 완료" if rc == 0 else f"거부: {err.strip()[:80]}"
                 self.refresh()
             self.input_box = {"title": f"결정 {did} · 다른 안/의견 입력 (Enter 제출 / Esc 취소)", "text": "", "on_submit": submit_comment}
@@ -822,7 +897,7 @@ class TuiState:
                 r_args = ["revise", tid, f"--feedback={text}"]
                 if ver:
                     r_args += ["--version", str(ver)]
-                rc, _, err = run_sched(self.root, r_args)
+                rc, _, err = self.run_sched(r_args)
                 self.message = f"{tid} 수정 요청 기록 완료" if rc == 0 else f"거부: {err.strip()[:80]}"
                 self.refresh()
             self.input_box = {"title": f"미리보기 {tid} v{ver or ''} 수정 요청 (Enter 제출 / Esc 취소)", "text": "", "on_submit": submit_revise}
@@ -831,7 +906,7 @@ class TuiState:
             keys = body.get("keys") or []
             ok_cnt, last_err = 0, ""
             for k in keys:
-                rc, _, err = run_sched(self.root, ["away-review", str(k), "--keep"])
+                rc, _, err = self.run_sched(["away-review", str(k), "--keep"])
                 if rc == 0:
                     ok_cnt += 1
                 else:
@@ -870,8 +945,8 @@ class TuiState:
             cur = sel.get("value") or V.decision_policy_value(self.snap or {})
             cur_idx = next((i for i, o in enumerate(opts) if o["value"] == cur), 0)
             def apply_policy(val: str):
-                p_args = ["back"] if val == "direct" else (["away"] if val == "away" else ["decision-policy", "all"])
-                rc2, _, err2 = run_sched(self.root, p_args)
+                p_args = ["decision-policy", val]
+                rc2, _, err2 = self.run_sched(p_args)
                 self.message = f"결정 모드 → {val} 적용 완료" if rc2 == 0 else f"거부: {err2.strip()[:80]}"
                 self.refresh()
             self.select_box = {"title": "사용자 결정 위임 선택 (Enter 확정 / Esc 취소)", "options": opts, "cursor": cur_idx, "on_pick": apply_policy}
@@ -890,7 +965,7 @@ class TuiState:
         if not args:
             self.message = f"지원되지 않는 액션: {act.get('label')}"
             return
-        rc, _, err = run_sched(self.root, args)
+        rc, _, err = self.run_sched(args)
         ok = rc == 0
         msg = f"{adapt_tui_copy(str(act.get('label')))} 완료" if ok else f"거부: {err.strip()[:80]}"
         self.message = msg
@@ -1453,7 +1528,7 @@ def run_interactive(state: TuiState) -> int:
             if key in ("q", "Q", "\x03"):
                 return 0
             if key in ("r", "R"):
-                run_sched(state.root, ["snapshot"])
+                state.run_sched(["snapshot"])
                 state.refresh()
                 state.message = "새로고침 완료"
             elif key in ("1", "2", "3", "4", "5", "6", "7", "8", "9"):
@@ -1498,7 +1573,7 @@ def run_interactive(state: TuiState) -> int:
             elif key in ("p", "P"):
                 paused = bool((state.snap or {}).get("paused"))
                 args = ["resume"] if paused else ["pause", "--reason", "ab-tui"]
-                rc, _, err = run_sched(state.root, args)
+                rc, _, err = state.run_sched(args)
                 state.message = "재개 완료" if (rc == 0 and paused) else ("일시정지 완료" if rc == 0 else f"거부: {err.strip()[:60]}")
                 state.refresh()
     finally:
@@ -1519,16 +1594,25 @@ def main(argv=None) -> int:
     ap.add_argument("--refresh", type=float, default=2.0, help="Auto-refresh interval in seconds (default: 2.0)")
     ap.add_argument("--tab", type=int, default=1, choices=list(range(1, 10)), help="Initial tab (1-9)")
     ap.add_argument("--once", action="store_true", help="Render once and exit (non-interactive)")
+    ap.add_argument("--read-only", action="store_true", help="View only; skip the user-session confirmation")
     ap.add_argument("--no-color", action="store_true", help="Disable ANSI color codes")
     args = ap.parse_args(argv)
 
     state = TuiState(Path(args.project), color=not args.no_color, refresh_s=max(0.5, args.refresh))
     state.tab = args.tab - 1
     if args.once or not sys.stdin.isatty():
+        state.auth_error = "비대화형 조회"
         size = shutil.get_terminal_size((80, 24))
         print(state.render(size.columns, size.lines))
         return 0
-    return run_interactive(state)
+    try:
+        if args.read_only:
+            state.auth_error = "--read-only 옵션"
+        else:
+            state.open_user_session()
+        return run_interactive(state)
+    finally:
+        state.close_user_session()
 
 
 if __name__ == "__main__":

@@ -25,6 +25,7 @@ REPO = Path(__file__).resolve().parent
 ASTERBRAID_PY = REPO / "asterbraid" / "asterbraid.py"
 AGY_INSTALL = REPO / "integrations" / "agy" / "install.py"
 WEB_LAUNCHER = REPO / "integrations" / "web" / "launcher.py"
+TUI_LAUNCHER = REPO / "integrations" / "tui" / "launcher.py"
 WEB_SERVER = REPO / "integrations" / "web" / "server.py"
 LOCK = ".claude/asterbraid.lock.json"
 UNSAFE_CHARS = ('"', "%", "$", "`", "!", "^", "&", "|", "<", ">", "\n", "\r")
@@ -217,6 +218,8 @@ def main(argv=None) -> int:
     ap.add_argument("--no-agy", dest="agy", action="store_false")
     ap.add_argument("--web", dest="web", action="store_true", default=None, help="웹 관제 실행기도 설치")
     ap.add_argument("--no-web", dest="web", action="store_false")
+    ap.add_argument("--tui", dest="tui", action="store_true", default=None, help="터미널 관제 실행기(ab-tui)도 설치")
+    ap.add_argument("--no-tui", dest="tui", action="store_false")
     ap.add_argument("--yes", "-y", action="store_true", help="마법사 질문을 건너뛰고 asterbraid.py에 --yes를 넘긴다")
     a = ap.parse_args(argv)
 
@@ -248,6 +251,9 @@ def main(argv=None) -> int:
             else:
                 web_skipped = True
                 say("\n웹 관제 실행기(integrations/web/launcher.py)가 아직 없어 건너뛴다")
+        install_tui = a.tui if a.tui is not None else (agy or web)
+        if install_tui and TUI_LAUNCHER.is_file():
+            run_step("터미널 관제(ab-tui) 설치", py(TUI_LAUNCHER) + ["install", "--target", str(target)], done)
     except Refused as e:
         print("[setup] 거부: {}".format(e), file=sys.stderr, flush=True)
         return 2

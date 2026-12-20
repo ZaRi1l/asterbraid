@@ -141,6 +141,7 @@ class FileLock:
 
     def acquire(self) -> None:
         deadline = time.time() + self.timeout
+        no_file_perm_errors = 0
         while True:
             try:
                 fd = os.open(str(self.path), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
@@ -149,14 +150,25 @@ class FileLock:
                 os.close(fd)
                 HELD_LOCKS.add(self.path)
                 return
-            except (FileExistsError, PermissionError):  # Windows는 지워지는 중인 파일에 PermissionError를 낸다
+            except FileExistsError:
+                no_file_perm_errors = 0
                 try:
                     if (time.time() - self.path.stat().st_mtime > self.stale
                             and (self.path.name != "integrate.lock" or not lock_owner_may_be_alive(self.path))):
                         os.unlink(str(self.path))
                         continue
                 except OSError:
-                    continue
+                    pass
+                if time.time() >= deadline:
+                    raise Busy(str(self.path))
+                time.sleep(0.05)
+            except PermissionError:  # Windows는 지워지는 중인 파일에도 PermissionError를 낸다; 단 파일 자체가 없으면 디렉터리 쓰기 권한 거부(샌드박스 등)
+                if not self.path.exists():
+                    no_file_perm_errors += 1
+                    if no_file_perm_errors >= 5:
+                        raise Refused(f"상태 폴더 쓰기 권한이 거부됐다({self.path.parent}). 샌드박스 밖에서 실행하거나 권한을 확인한다")
+                else:
+                    no_file_perm_errors = 0
                 if time.time() >= deadline:
                     raise Busy(str(self.path))
                 time.sleep(0.05)
@@ -176,11 +188,11 @@ class FileLock:
         self.release()
 
 
-def atomic_write(path: Path, data, indent=1) -> None:
+def atomic_write_text(path: Path, text: str) -> None:
     tmp = path.parent / f"{path.name}.{os.getpid()}.tmp"
     try:
         with tmp.open("w", encoding="utf-8") as fh:
-            json.dump(data, fh, ensure_ascii=False, indent=indent)
+            fh.write(text)
             fh.flush()
             os.fsync(fh.fileno())
         for attempt in range(40):  # Windows: 백신 등이 파일을 잠깐 잡고 있으면 교체가 거부된다
@@ -194,3 +206,7 @@ def atomic_write(path: Path, data, indent=1) -> None:
     finally:
         with contextlib.suppress(OSError):
             tmp.unlink()
+
+
+def atomic_write(path: Path, data, indent=1) -> None:
+    atomic_write_text(path, json.dumps(data, ensure_ascii=False, indent=indent))

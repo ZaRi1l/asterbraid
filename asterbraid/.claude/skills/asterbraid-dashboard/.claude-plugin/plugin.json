@@ -7,6 +7,13 @@
   "defaultEnabled": true,
   "types": "./types/index.d.ts",
   "userConfig": {
+    "uiLanguage": {
+      "title": "Display language",
+      "description": "Pane display language (independent of the prompt edition)",
+      "type": "string",
+      "options": ["ko", "en"],
+      "default": "ko"
+    },
     "openOnStart": {
       "title": "Open on start",
       "description": "세션을 시작할 때 관제 Pane을 연다(터미널이 좁으면 넓어질 때까지 기다린다)",

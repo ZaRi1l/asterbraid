@@ -32,6 +32,8 @@ AGY_MODEL_CATALOG = (
     {"id": "Gemini Helium", "label": "Gemini Helium (고속/병렬)", "efforts": ("low", "medium", "high", "xhigh")},
     {"id": "Gemini Neon", "label": "Gemini 4 Neon (올라운더 플래그십)", "efforts": ("low", "medium", "high", "xhigh")},
     {"id": "Gemini Carbon", "label": "Gemini 4 Carbon (심층 추론/설계)", "efforts": ("low", "medium", "high")},
+    {"id": "Claude Sonnet 5.5", "label": "Claude Sonnet 5.5", "efforts": ("low", "medium", "high", "max")},
+    {"id": "Claude Opus 5.5", "label": "Claude Opus 5.5", "efforts": ("low", "medium", "high", "max")},
     {"id": "Orchestrator (Neon)", "label": "Orchestrator (Neon+Executor)", "efforts": ()},
     {"id": "Orchestrator (Carbon)", "label": "Orchestrator (Carbon+Executor)", "efforts": ()},
     {"id": "flash_lite", "label": "flash_lite (티어 별칭)", "efforts": ()},

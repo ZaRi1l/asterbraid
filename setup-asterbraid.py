@@ -96,7 +96,11 @@ def is_link(p: Path) -> bool:
 
 def is_template_repo(p: Path) -> bool:
     """원본 템플릿 저장소 모양(harness-templates, 이 저장소): 루트의 asterbraid/ 아래 설치기나 훅이 있다."""
-    return (p / "asterbraid" / "asterbraid.py").exists() or (p / "asterbraid" / ".claude" / "hooks" / "sched.py").exists()
+    candidate = p / "asterbraid"
+    # 독립적으로 clone한 형제 저장소를 원본 템플릿의 하위 폴더로 오인하지 않는다.
+    if (candidate / ".git").exists():
+        return False
+    return (candidate / "asterbraid.py").exists() or (candidate / ".claude" / "hooks" / "sched.py").exists()
 
 
 def check_path(raw: str) -> Path:

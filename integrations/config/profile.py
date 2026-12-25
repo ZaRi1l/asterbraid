@@ -217,26 +217,32 @@ AGENT_FILE_MAP = {
     "explore": "asterbraid-explore.md",
 }
 
+# agy CLI's `.agents/agents/*.md` YAML frontmatter parser only accepts coarse tier strings
+# (`inherit`, `flash_lite`, `flash`, `pro`) and silently skips agent files with display names
+# like `Gemini Neon (Medium)` or `Claude Sonnet 5.5 (High)`. Keeping frontmatter at `inherit`
+# also matches `integrations/agy/overlay/build.py` and `install.py check`, while per-role
+# model/effort selection is read from `.asterbraid/config.json` and passed to `invoke_subagent`.
+AGY_FRONTMATTER_MODEL = "inherit"
+
 
 def sync_agy_agent_models(root: Path, data: dict) -> list[str]:
-    """Update `model:` frontmatter in existing `.agents/agents/*.md` files to match `providers.agy.roles`.
+    """Ensure `.agents/agents/*.md` frontmatter keeps `model: inherit` (healing stale display names).
 
-    Returns list of updated relative file paths. Leaves missing files untouched.
+    Per-role AGY models/efforts live in `.asterbraid/config.json` and are passed via
+    `invoke_subagent(Model=...)` by manager. Writing display names into `.agents/agents/*.md`
+    causes `agy` to silently drop those subagents at discovery time.
+
+    Returns list of updated relative file paths. Leaves already-valid or missing files untouched.
     """
-    agy_cfg = (data.get("providers") or {}).get("agy") or {}
-    roles = agy_cfg.get("roles") or {}
     agents_dir = Path(root) / ".agents" / "agents"
     if not agents_dir.is_dir():
         return []
     updated = []
-    for role, filename in AGENT_FILE_MAP.items():
-        if role not in roles:
-            continue
+    target_model = AGY_FRONTMATTER_MODEL
+    for _role, filename in AGENT_FILE_MAP.items():
         md_path = agents_dir / filename
         if not md_path.is_file() or md_path.is_symlink():
             continue
-        rcfg = roles[role]
-        target_model = format_agy_subagent_model(rcfg.get("model", "inherit"), rcfg.get("effort"))
         raw = md_path.read_text(encoding="utf-8")
         if not raw.startswith("---"):
             continue

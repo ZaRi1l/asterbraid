@@ -157,25 +157,39 @@ class TestAbTui(unittest.TestCase):
             repo = init_project(Path(tmp) / "repo")
             # Install real AGY overlay so .agents/agents/*.md and manifest.json exist
             run([sys.executable, str(ROOT / "integrations" / "agy" / "install.py"), "install", "--target", str(repo)], ROOT)
+            # Simulate a broken legacy state where display names were written into frontmatter
+            verifier_path = repo / ".agents" / "agents" / "verifier.md"
+            verifier_path.write_text(
+                verifier_path.read_text(encoding="utf-8").replace("model: inherit", "model: Claude Sonnet 5.5 (High)", 1),
+                encoding="utf-8",
+            )
             st = tui.TuiState(repo, color=False)
             st.owner = {"known": True, "kind": "native-agy", "label": "Antigravity (agy)", "fence": "native-agy:1"}
             st.tab = 8  # 9: 모델
             st.cursor = 3  # balanced preset
             st.activate_selected()
 
-            verifier_md = (repo / ".agents" / "agents" / "verifier.md").read_text(encoding="utf-8")
-            self.assertIn("model: Gemini Neon (High)", verifier_md)
+            # Frontmatter must remain `model: inherit` so `agy` discovers all subagents;
+            # per-role models live in `.asterbraid/config.json`.
+            verifier_md = verifier_path.read_text(encoding="utf-8")
+            self.assertIn("model: inherit", verifier_md)
+            self.assertNotIn("Claude Sonnet 5.5", verifier_md)
             impl_md = (repo / ".agents" / "agents" / "implementer.md").read_text(encoding="utf-8")
-            self.assertIn("model: Gemini Helium (High)", impl_md)
+            self.assertIn("model: inherit", impl_md)
             mgr_md = (repo / ".agents" / "agents" / "manager.md").read_text(encoding="utf-8")
             self.assertIn("model: inherit", mgr_md)
+            saved = P.load_profile(repo)
+            self.assertEqual(saved["providers"]["agy"]["roles"]["verifier"]["model"], "Gemini Neon")
+            self.assertEqual(saved["providers"]["agy"]["roles"]["implementer"]["model"], "Gemini Helium")
 
-            # Verify ab-agy manifest integrity check still passes (no modified-file refusal)
+            # Verify both ab-agy manifest integrity check and install.py check pass
             import importlib.util
             spec = importlib.util.spec_from_file_location("agy_sess_sync_test", str(repo / ".agents" / "asterbraid" / "session.py"))
             sess = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(sess)
             self.assertEqual(sess.install_problems(repo), [])
+            chk = run([sys.executable, str(ROOT / "integrations" / "agy" / "install.py"), "check", "--target", str(repo)], ROOT)
+            self.assertEqual(chk.returncode, 0)
 
     def test_commands_tab_renders_and_executes_buttons(self):
         with tempfile.TemporaryDirectory() as tmp:

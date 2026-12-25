@@ -726,7 +726,7 @@ class TuiState:
             agy_cfg["roles"] = {r: dict(v) for r, v in P.AGY_PRESETS[preset].items()}
             P.save_profile(self.root, self.profile)
             synced = P.sync_agy_agent_models(self.root, self.profile)
-            tail = f" (+{len(synced)}개 agent MD 반영)" if synced else ""
+            tail = f" (+{len(synced)}개 agent MD inherit 복구)" if synced else ""
             self.message = f"AGY 프리셋 '{preset}' 적용 완료{tail}"
             self.refresh()
             return
@@ -748,7 +748,7 @@ class TuiState:
                 roles[role] = new_cfg
                 P.save_profile(self.root, self.profile)
                 synced = P.sync_agy_agent_models(self.root, self.profile)
-                tail = " (agent MD 반영)" if synced else ""
+                tail = f" (+{len(synced)}개 agent MD inherit 복구)" if synced else ""
                 self.message = f"{role} → {P.format_agy_subagent_model(val, new_cfg.get('effort'))} 저장{tail}"
                 self.refresh()
             self.select_box = {"title": f"{role} 모델 선택 (Enter 확정 / Esc 취소)", "options": opts, "cursor": cur_idx, "on_pick": apply_model}
@@ -769,7 +769,7 @@ class TuiState:
                 rcfg["effort"] = val
                 P.save_profile(self.root, self.profile)
                 synced = P.sync_agy_agent_models(self.root, self.profile)
-                tail = " (agent MD 반영)" if synced else ""
+                tail = f" (+{len(synced)}개 agent MD inherit 복구)" if synced else ""
                 self.message = f"{role} effort → {val} 저장{tail}"
                 self.refresh()
             self.select_box = {"title": f"{role} effort 선택 (Enter 확정 / Esc 취소)", "options": opts, "cursor": cur_idx, "on_pick": apply_effort}

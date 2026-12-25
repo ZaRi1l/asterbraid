@@ -40,7 +40,7 @@ uv run --no-project --offline python <이 저장소>/integrations/agy/install.py
 
 ### 설치하는 것(로컬 전용, 커밋하지 않는다)
 - `.agents/agents/<역할>.md` 7개(manager, implementer, verifier, architect, researcher, designer, asterbraid-explore)와 `.agents/rules/asterbraid.md`:
-  원본 `.claude/agents/*.md`·`.claude/asterbraid.md`의 본문을 **바이트 그대로** 담고, agy frontmatter(`name`·`description`·`model: inherit`, manager만 `subagent: false`, 역할별 `tools`: manager는 `read_file, edit_file, write_file, run_command, invoke_subagent, manage_task, send_message`, 나머지는 `read_file, edit_file, write_file, run_command, manage_task`)와 agy 대응표 머리말·역할별 부록만 붙인다. 파일마다 24000바이트를 넘으면 설치를 거부한다.
+  원본 `.claude/agents/*.md`·`.claude/asterbraid.md`의 본문을 **바이트 그대로** 담고, agy frontmatter(`name`·`description`·`model: inherit`, manager만 `subagent: false`, 역할별 `tools`: manager는 `read_file, edit_file, write_file, run_command, invoke_subagent, manage_task, send_message, schedule`, 나머지는 `read_file, edit_file, write_file, run_command, manage_task`)와 agy 대응표 머리말·역할별 부록만 붙인다. 파일마다 24000바이트를 넘으면 설치를 거부한다.
 - `.agents/hooks.json`: 최상위는 훅 이름 `asterbraid` 하나이고 그 아래 PreToolUse(matcher `*`, timeout 10)·Stop(timeout 20) 훅. 최상위가 이벤트 이름인 예전 형식은 agy가 로딩하지 않으며 `check`가 stale로 보고한다. 명령에 이 컴퓨터의 절대 경로가 들어간다.
 - `.agents/asterbraid/`: 훅·Core 호출 래퍼·launcher·worktree 어댑터·capability 표(복사본), `ab-agy.cmd`·`ab-agy`, `manifest.json`(설치 파일과 원본의 sha256).
 - `<프로젝트>/.git/info/exclude`의 `# asterbraid-agy begin … # asterbraid-agy end` 블록(위 파일과 `/.asterbraid-tmp/`를 Git에서 숨긴다). 블록 밖 줄은 그대로 둔다.

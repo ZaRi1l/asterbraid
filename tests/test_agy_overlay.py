@@ -131,7 +131,7 @@ class AgyOverlayTest(OverlayTestBase):
                 if role == "manager":
                     self.assertEqual(fields["subagent"], "false")
                     self.assertEqual(fields["tools"], "[read_file, edit_file, write_file, run_command, "
-                                                      "invoke_subagent, manage_task, send_message]")
+                                                      "invoke_subagent, manage_task, send_message, schedule]")
                 else:
                     self.assertEqual(fields["tools"], "[read_file, edit_file, write_file, run_command, manage_task]")
                 for dropped in ("disallowedTools", "effort", "isolation", "color", "skills",
@@ -152,7 +152,7 @@ class AgyOverlayTest(OverlayTestBase):
     def test_agy_overlay_tools_names_confirmed(self):
         """tools에는 조사 노트(AGY-DOCS2 §2)로 확인된 agy 도구 이름만 쓴다(오타는 agy를 멈출 수 있다)."""
         confirmed = {"read_file", "edit_file", "write_file", "run_command", "invoke_subagent", "manage_task",
-                     "send_message"}
+                     "send_message", "schedule"}
         self.assertLessEqual(set(build.MANAGER_TOOLS) | set(build.SUBAGENT_TOOLS), confirmed)
         self.assertNotIn("invoke_subagent", build.SUBAGENT_TOOLS)
         for retired in ("view_file", "write_to_file", "replace_file_content"):

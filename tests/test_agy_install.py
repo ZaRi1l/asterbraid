@@ -501,7 +501,7 @@ class AgyInstallTest(InstallTestBase):
                                                ".agents/asterbraid/manifest.json"])
         self.assertEqual(list(json.loads(hooks_path.read_text("ascii"))), ["asterbraid"])
         self.assertIn(b"\ntools: [read_file, edit_file, write_file, run_command, invoke_subagent, manage_task, "
-                      b"send_message]\n", manager_path.read_bytes())
+                      b"send_message, schedule]\n", manager_path.read_bytes())
         code, out, _ = self.cli("check", self.repo)
         self.assertEqual(code, 0, out)
 

@@ -39,7 +39,7 @@ MANAGER_ROLE = "manager"
 # read-only default set (no run_command, write_file or invoke_subagent), and a misspelled name can hang
 # agy, so only names confirmed by the docs and live reports are listed.
 MANAGER_TOOLS = ("read_file", "edit_file", "write_file", "run_command", "invoke_subagent", "manage_task",
-                 "send_message")
+                 "send_message", "schedule")
 SUBAGENT_TOOLS = ("read_file", "edit_file", "write_file", "run_command", "manage_task")
 
 DESCRIPTIONS = {
